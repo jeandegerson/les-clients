@@ -1,4 +1,4 @@
-# Les Clients — v0.1
+# Les Clients — v0.2
 A mobile-first, low-poly Parisian café physics comedy. No names or player badges appear in the 3D scene. Built with Babylon.js and Supabase Realtime; hosted on GitHub Pages.
 
 ## Play
@@ -10,16 +10,14 @@ Open https://jeandegerson.github.io/les-clients/ on a WebGL-enabled browser. Rot
 - Use: drink, eat, read, sit, stand or place an object.
 - Desktop: WASD or arrows, E grab/drop, Space use; drag right side to move camera.
 
-## Implementation
-- Three interior tables, two terrace tables, ten chairs, four customer NPCs and one waiter.
-- Same character-building routine for humans and NPCs; no nameplates.
-- Original procedural models and textures; no third-party screenshot artwork copied.
-- 30 FPS rendering ceiling, lower-resolution render target, adaptive quality, 6–7 FPS menu, paused rendering in hidden tabs, static-mesh batching, merged colored character limbs, simplified collisions and drops. No real-time shadow maps or post-processing.
-- Realtime presence / broadcast at 8 Hz in a dedicated namespace using the existing The Living World Supabase project. No tables or schemas are modified. Public client key only; room codes are convenience codes, **not authentication**.
-- Client-side victory and object claims are prototype-grade; not hardened against cheating, concurrent grabs or transient disconnections. NPC movement is lightweight local animation, not a server-authoritative simulation.
-- Physical interactions are deliberately simplified (not a full rigid-body simulation). Characters do not yet have detailed custom models, advanced procedural IK or full furniture physics.
+Pinch or use + and − to zoom, double tap to recenter, and hold Drop to throw. On desktop use Shift+E to throw.
 
-## Tests
-Install dev dependencies with npm install; then npm test for a Babylon NullEngine smoke test and npm run test:realtime for a two-connection live presence/broadcast test. Both passed during development. Run npm run test:match for the live two-client round-start and avatar-replication smoke test; this also passed after fixing channel teardown. The game uses pinned browser CDN versions; development tests use the locally available pinned test versions.
+## Physics and rooms
 
-The published HTML was verified, but cloud Chrome lacks WebGL, so rendered gameplay and sustained device testing remain outstanding. In particular, run a 20-minute two-player iPhone 13 Safari session to assess heat, battery drain, touch accuracy and frame pacing before calling this production-ready.
+Havok runs at 60 fixed steps per simulated second, limited to three substeps per frame. Rendering is capped at 30 FPS during play and throttled in the menu. Furniture uses compound collision shapes. Cups, spoons, newspapers, pastries, pots and trays are dynamic bodies. Objects stay where they settle during a round. A seated character rides the chair. Standing characters use a driven capsule with angular stabilisation and temporary ball joints for the arms during knockdowns. Legs and normal gestures remain procedural. The hand controller guides objects with damped velocity.
+
+One room host runs the simulation. Other players send movement and actions and interpolate replicated poses. Dynamic objects use quantized changes and periodic full updates. A host change can lose momentum. Closing or suspending the host tab can interrupt play. Rooms use public Supabase Realtime channels and rely on cooperative clients. The v0.2 channel is separate from earlier builds. Solo practice and room warm-up both run local physics.
+
+## Verification
+
+Run npm ci, npm test, and npm run test:match. The last command starts two temporary live Realtime clients. The headless tests use the npm lockfile versions. Browser dependencies are pinned separately in index.html. Touch input and rendering were checked with mobile emulation in Chromium. Measure sustained temperature and battery use on a physical device separately.
