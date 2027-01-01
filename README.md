@@ -1,4 +1,4 @@
-# We Are Still Alive — v0.14
+# We Are Still Alive — v0.15
 A mobile-first, low-poly Parisian café physics comedy. No names or player badges appear in the 3D scene. Built with Babylon.js and Supabase Realtime; hosted on GitHub Pages.
 
 ## Play
@@ -40,7 +40,7 @@ Havok runs at 60 fixed steps per simulated second, limited to three substeps per
 
 Each player and NPC has ten dynamic bodies joined by nine limited joints throughout play. The chair stays independent. Seated NPCs use real chair contact. Joint motors follow walking and sitting targets and yield to collisions. A hard impact releases the motors, then the controller helps the torso rise and waits for a supported upright stance before restoring control. Obstacles can prevent recovery. The host streams joint rotations throughout play. The active bodies increase CPU use on the room host. The hand controller guides objects with damped velocity.
 
-One room host runs the simulation. Other players send movement and actions and interpolate replicated poses. Dynamic objects use quantized changes and periodic full updates. A host change can lose momentum. Closing or suspending the host tab can interrupt play. Rooms use public Supabase Realtime channels and rely on cooperative clients. The renamed v0.14 café uses a separate Realtime channel from earlier builds. The first visitor can interact while waiting in the shared café; the existing match reset synchronizes the room when a second visitor joins.
+One room host runs the simulation. Other players send movement and actions and interpolate replicated poses. Dynamic objects use quantized changes and periodic full updates. A host change can lose momentum. Closing or suspending the host tab can interrupt play. Rooms use public Supabase Realtime channels and rely on cooperative clients. The renamed v0.15 café uses a separate Realtime channel from earlier builds. The first visitor can interact while waiting in the shared café; the existing match reset synchronizes the room when a second visitor joins.
 
 ## Sound
 Ambient city and café loops are removed; no continuous background audio is fetched or played.
@@ -53,7 +53,7 @@ See [audio recording credits and licenses](audio/CREDITS.md).
 
 ## Verification
 
-Run npm ci, npm test, and npm run test:match. The last command starts two temporary live Realtime clients in an isolated test channel. Physics tests use a local test-only connection stub, never a public café. The headless tests use the npm lockfile versions. Browser dependencies are pinned separately in index.html. Touch input and rendering were checked with mobile emulation in Chromium. Measure sustained temperature and battery use on a physical device separately.
+Run npm ci, npm test, npm run test:match, and npm run test:social-match. The two match commands start temporary live Realtime clients in an isolated test channel. Physics tests use a local test-only connection stub, never a public café. The headless tests use the npm lockfile versions. Browser dependencies are pinned separately in index.html. Touch input and rendering were checked with mobile emulation in Chromium. Measure sustained temperature and battery use on a physical device separately.
 
 ### Human meshes and coffee
 The existing articulated Havok actors now drive CC0 anatomical skin, hair and fitted garment meshes using a ten-bone GPU skin. Assets total approximately 1.1 MB plus existing scenery. Models use a separate mobile-reduced mesh pipeline; see [credits](characters/CREDITS.md). The procedural actors are retained only as a loading-failure fallback.
@@ -61,3 +61,7 @@ Coffee cups have a hollow wall and a gravity-referenced liquid surface. The host
 
 ### Mobile workload
 The mobile framebuffer targets about 240,000 pixels (rather than 420,000) and can adapt down to 145,000 when frame pacing is slow. The 30 FPS ceiling, camera, 60 Hz physics step and gameplay are unchanged. Small decorative meshes use lower tessellation on touch devices; full human meshes retain their detail and share immutable vertex/index buffers across actors. Joining no longer builds and discards procedural body meshes once the anatomical assets are available. The static menu stops rendering after loading, unchanged HUD text is not rewritten, and settled coffee cups reuse their volume estimate. Background audio is entirely disabled; only recorded interaction effects are loaded and played. Actual iPhone temperature and battery use require physical-device testing.
+
+### Café activities and smooth edges
+A single FXAA post-process softens geometry edges at the existing adaptive mobile framebuffer; textures, 30 FPS cap and 60 Hz physics are unchanged. No supersampling or dynamic shadow maps are used.
+The contextual Sit/Stand action uses the existing physical chair controller, respects occupancy and lets movement stand the character up. A player can sit holding a cup or a newspaper and pick up light objects while seated. Read opens the newspaper in the character's hands, displays a small printed excerpt, and stops when walking, dropping or falling. Drink raises the held espresso toward the mouth, consumes a small amount on contact, and leaves the remaining liquid in the cup; actual spills still occur outside the sip. The room host validates interactions, synchronizes the pose and remaining volume, and distinguishes consumed liquid from spilled liquid. Desktop F is Sit/Stand; R is Read/Drink.
