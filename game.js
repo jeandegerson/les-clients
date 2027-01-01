@@ -141,7 +141,7 @@ function topple(f,nx,nz,at,hard,scatter){
  }
 }
 function impact(f,x,z,hard){
- if(f.down||Date.now()-f.at<470)return
+ if(f.down||(!hard&&Date.now()-f.at<470))return
  const at=Date.now()
  topple(f,x,z,at,hard,true)
  send('impact',{by:id,i:f.index,x,z,hard,at})
@@ -173,12 +173,12 @@ function reaction(a,dt){
  a.body.position.y+=.16*Math.sin(extent)
  a.arms[0].rotation.z=-extent*.64;a.arms[1].rotation.z=extent*.64
 }
-function walk(dt){
+function walk(dt,inputX=0,inputZ=0){
  const a=local,now=Date.now()
  if(a.hard&&now-a.hit<1900){a.pose='stand';advance(a,a.fx*dt*2*Math.max(0,1-(now-a.hit)/350),a.fz*dt*2*Math.max(0,1-(now-a.hit)/350));a.vx=a.vz=0;return}
  if(a.rebound>now){a.vx=a.rx;a.vz=a.rz}
  advance(a,a.vx*dt,a.vz*dt)
- if(!start||a.rebound>now)return
+ if(a.rebound>now)return
  for(const f of [...pieces,...npcs,...remote.values()]){
   if(f.down||f.hard&&now-f.hit<1900)continue
   const r=f.radius||.49,d=dist(a.x,a.z,f)
@@ -186,8 +186,10 @@ function walk(dt){
   const nx=(f.x-a.x)/d,nz=(f.z-a.z)/d,speed=nx*a.vx+nz*a.vz
   if(speed<=0)continue
   advance(a,-nx*(r-d),-nz*(r-d))
-  if(speed<.32)continue
-  const hard=speed>(f.table?1.22:.86)
+  const pushing=nx*inputX+nz*inputZ
+  if(speed<.07&&pushing<.12)continue
+  const hard=speed>.64||pushing>.31||(pushing>.09&&now-(f.contact||0)<600)
+  f.contact=now
   if(f.pivot)impact(f,nx,nz,hard)
   else{
    if(f.pose==='sit')f.pose='stand'
@@ -195,7 +197,7 @@ function walk(dt){
    send('impact',{by:id,person:f.id,x:nx,z:nz,hard,at:now})
    if(hard)for(const c of chairs)if(dist(f.x,f.z,c)<.4)impact(c,nx,nz,true)
   }
-  a.rebound=now+(hard?155:85);a.rx=-nx*speed*.59;a.rz=-nz*speed*.59
+  a.rebound=now+(hard?155:85);const recoil=hard?Math.max(1.2,speed*.75):.36;a.rx=-nx*recoil;a.rz=-nz*recoil
   break
  }
 }
@@ -206,25 +208,31 @@ let playing=false,solo=false,room='',channel=null,client=null,online=false,playe
 const taskPool=[{id:'drink',label:'Drink an espresso'},{id:'eat',label:'Eat a croissant'},{id:'read',label:'Read a newspaper'},{id:'spoon',label:'Carry a teaspoon to the bar'},{id:'plant',label:'Put a flowerpot on a table'},{id:'tray',label:'Take a tray to the terrace'},{id:'sit',label:'Sit in two different chairs'}];let seats=new Set(),spawned=false;
 function tasks(){let a=taskPool.slice();for(let i=a.length-1;i>0;i--){let j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}localTasks=a.slice(0,3);completed.clear();seats.clear();updateTasks()}
 function updateTasks(){$('tasks').innerHTML=localTasks.map(t=>'<div class="'+(completed.has(t.id)?'done':'')+'">'+(completed.has(t.id)?'✓ ':'○ ')+t.label+'</div>').join('')+(localTasks.every(t=>completed.has(t.id))?'<div>Leave via the pavement.</div>':'')}
-function mark(t){if(localTasks.some(a=>a.id===t)&&!completed.has(t)){completed.add(t);updateTasks();toast('Objective completed')}}
+function mark(t){if(!start)return;if(localTasks.some(a=>a.id===t)&&!completed.has(t)){completed.add(t);updateTasks();toast('Objective completed')}}
 function toast(t){$('toast').textContent=t;lastToast=performance.now()+2400}
 function propState(p){return {id:p.id,x:p.root.position.x,y:p.root.position.y,z:p.root.position.z,owner:p.owner,used:p.used,rx:p.root.rotation.x,rz:p.root.rotation.z}}
-function send(event,payload){if(channel&&online)channel.send({type:'broadcast',event,payload})}
-function transmit(p){p.stamp=Date.now();send('prop',{...propState(p),stamp:p.stamp,by:id})}
+function send(event,payload){if(channel&&online&&(start||event==='state'))channel.send({type:'broadcast',event,payload})}
+function transmit(p){if(!start)return;p.stamp=Date.now();send('prop',{...propState(p),stamp:p.stamp,by:id})}
 function setProp(p,s){p.root.position.set(s.x,s.y,s.z);p.root.rotation.set(s.rx||0,0,s.rz||0);p.owner=s.owner;p.used=!!s.used;p.active=false;p.root.setEnabled(!p.used);if(held===p&&p.owner!==id){held=null;local.hold=null}}
 function finish(winner){if(ended)return;ended=true;toast(winner===id?'You won!':winner?'Another client won.':'Time is up.');$('hint').textContent='Return to menu to play again.';if(held)drop();local.vx=local.vz=0}
-function grab(){if(!playing||ended||!start||local.hard&&Date.now()-local.hit<1900)return;if(local.pose==='sit')local.pose='stand';if(held){drop();return}if(!selected||selected.owner||selected.used)return;held=selected;held.owner=id;held.active=false;local.hold=held.id;transmit(held)}
+function grab(){if(!playing||ended||local.hard&&Date.now()-local.hit<1900)return;if(local.pose==='sit')local.pose='stand';if(held){drop();return}if(!selected||selected.owner||selected.used)return;held=selected;held.owner=id;held.active=false;local.hold=held.id;transmit(held)}
 function drop(toss=false){if(!held)return;let p=held;held=null;local.hold=null;p.owner=null;let t=tables.find(t=>!t.down&&dist(p.root.position.x,p.root.position.z,t)<.72);if(!toss&&p.root.position.x>1.1&&p.root.position.z>5.32){p.root.position.y=1.43;p.root.position.z=5.69;p.root.rotation.set(0,0,0);p.active=false}else if(t&&!toss){p.root.position.y=.90;p.active=false;p.root.rotation.set(0,0,0);if(p.kind==='plant')mark('plant')}else{p.active=true;p.vy=toss?2.6:.5;p.vx=Math.sin(local.yaw)*(toss?3.4:.55)+local.vx*.45;p.vz=Math.cos(local.yaw)*(toss?3.4:.55)+local.vz*.45}if(p.kind==='spoon'&&local.x>1.1&&local.z>4.6)mark('spoon');if(p.kind==='tray'&&local.z<-.8)mark('tray');transmit(p)}
-function use(){if(!playing||ended||!start||local.hard&&Date.now()-local.hit<1900)return;if(held){let p=held,t={coffee:'drink',croissant:'eat',paper:'read'}[p.kind];if(t){mark(t);toast(t==='drink'?'Ah, le café.':t==='eat'?'Délicieux.':'Les nouvelles du jour.');if(t!=='read'){p.used=true;p.root.setEnabled(false);p.owner=null;held=null;local.hold=null;transmit(p)}}else drop();return}if(local.pose==='sit'){local.pose='stand';return}if(selectedChair){if([...npcs,...remote.values()].some(a=>a.pose==='sit'&&dist(a.x,a.z,selectedChair)<.42)){toast('Cette place est prise.');return}local.pose='sit';local.x=selectedChair.x;local.z=selectedChair.z;local.yaw=selectedChair.ang;seats.add(selectedChair.root.uniqueId);if(seats.size>=2)mark('sit');return}if(selected)grab()}
-function reset(){fingers.clear();angle=camYaw=0;elevation=pitch=.27;range=zoom=4.35;for(let f of pieces){f.at=0;f.down=f.moving=f.rest=false;f.pivot.position.set(f.x,f.floor,f.z);f.pivot.rotationQuaternion=B.Quaternion.Identity()}for(const a of [local,...npcs])a.hit=a.rebound=0;spawned=false;for(let p of props){p.owner=null;p.used=false;p.active=false;p.stamp=0;p.root.position.set(p.x,p.y,p.z);p.root.rotation.set(0,0,0);p.root.setEnabled(true)}held=null;local.hold=null;local.pose='stand';remote.forEach(a=>a.root.dispose());remote.clear();ended=false;start=0;roundEnd=0;lastNet=0;lastState=0}
-function begin(code,practice){room=code;solo=practice;id=crypto.randomUUID();reset();let style=Math.floor(Math.random()*cloth.length);local.root.dispose();Object.assign(local,actor(id,style,...spawn[0]));local.root.setEnabled(true);camYaw=0;playing=true;$('menu').hidden=true;$('hud').hidden=false;tasks();if(practice){players=[id];host=id;roundEnd=Date.now()+300000;start=Date.now();toast('Practice · complete your three tasks');return}connect()}
+function use(){if(!playing||ended||local.hard&&Date.now()-local.hit<1900)return;if(held){let p=held,t={coffee:'drink',croissant:'eat',paper:'read'}[p.kind];if(t){mark(t);toast(t==='drink'?'Ah, le café.':t==='eat'?'Délicieux.':'Les nouvelles du jour.');if(t!=='read'){p.used=true;p.root.setEnabled(false);p.owner=null;held=null;local.hold=null;transmit(p)}}else drop();return}if(local.pose==='sit'){local.pose='stand';return}if(selectedChair){if([...npcs,...remote.values()].some(a=>a.pose==='sit'&&dist(a.x,a.z,selectedChair)<.42)){toast('Cette place est prise.');return}local.pose='sit';local.x=selectedChair.x;local.z=selectedChair.z;local.yaw=selectedChair.ang;seats.add(selectedChair.root.uniqueId);if(seats.size>=2)mark('sit');return}if(selected)grab()}
+function resetRoom(){
+ for(const f of pieces){f.at=f.contact=0;f.down=f.moving=f.rest=false;f.pivot.position.set(f.x,f.floor,f.z);f.pivot.rotationQuaternion=B.Quaternion.Identity()}
+ for(const a of [local,...npcs])a.hit=a.contact=a.rebound=0
+ local.pose='stand';held=null;local.hold=null;seats.clear()
+ for(const p of props){p.owner=null;p.used=false;p.active=false;p.stamp=0;p.root.position.set(p.x,p.y,p.z);p.root.rotation.set(0,0,0);p.root.setEnabled(true)}
+}
+function reset(){moveId=null;joy={x:0,y:0};fingers.clear();angle=camYaw=0;elevation=pitch=.27;range=zoom=4.35;resetRoom();spawned=false;remote.forEach(a=>a.root.dispose());remote.clear();ended=false;start=0;roundEnd=0;lastNet=0;lastState=0}
+function begin(code,practice){players=[];room=code;solo=practice;id=crypto.randomUUID();reset();let style=Math.floor(Math.random()*cloth.length);local.root.dispose();Object.assign(local,actor(id,style,...spawn[0]));local.root.setEnabled(true);camYaw=0;playing=true;$('menu').hidden=true;$('hud').hidden=false;tasks();if(practice){players=[id];host=id;roundEnd=Date.now()+300000;start=Date.now();toast('Drag left to walk · Drag right to look');return}connect()}
 function back(){playing=false;online=false;solo=false;const old=channel;channel=null;if(old&&client)client.removeChannel(old);reset();local.root.setEnabled(false);$('hud').hidden=true;$('menu').hidden=false;$('status').textContent='2–4 clients · 5 NPCs · 5 minutes';joy={x:0,y:0};keys={}}
 function fail(msg){back();$('status').textContent=msg}
 function connect(){if(!window.supabase||!window.LC_CONFIG){fail('Online service unavailable. Practice is still available.');return}client=window.supabase.createClient(LC_CONFIG.url,LC_CONFIG.key,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false},realtime:{params:{eventsPerSecond:12}}});
 channel=client.channel('les-clients-v01:'+room,{config:{broadcast:{self:false},presence:{key:id}}});
-const current=channel;channel.on('presence',{event:'sync'},()=>{if(channel!==current||!playing)return;let state=current.presenceState();players=Object.keys(state).sort((a,b)=>(state[a][0].joined||0)-(state[b][0].joined||0)||a.localeCompare(b));if(players.indexOf(id)>=4){fail('This café is full (4 players). Choose another code.');return}host=players[0];if(!spawned&&players.includes(id)){spawned=true;let sp=spawn[players.indexOf(id)];if(sp){local.x=sp[0];local.z=sp[1]}}for(let [k,a] of remote)if(!players.includes(k)){a.root.dispose();remote.delete(k);for(let p of props)if(p.owner===k)p.owner=null}if(players.length>=2&&!start&&id===host){start=Date.now();roundEnd=start+300000;send('round',{start,roundEnd});toast('The afternoon begins.')}if(!start)toast('Waiting for another client · '+room);});
-channel.on('broadcast',{event:'round'},({payload:p})=>{if(!start&&Number.isFinite(p.start)&&Number.isFinite(p.roundEnd)){start=p.start;roundEnd=p.roundEnd;toast('The afternoon begins.')}});
-channel.on('broadcast',{event:'state'},({payload:p})=>{if(p.id===id||!players.includes(p.id)||!Number.isFinite(p.x)||!Number.isFinite(p.z))return;let a=remote.get(p.id);if(!a){a=actor(p.id,Math.abs(p.style|0)%cloth.length,clamp(p.x,-5,5),clamp(p.z,-5.3,7));remote.set(p.id,a)}a.tx=clamp(p.x,-5,5);a.tz=clamp(p.z,-5.3,7);a.tYaw=p.yaw||0;a.pose=p.pose==='sit'?'sit':'stand';a.hold=typeof p.hold==='string'?p.hold:null;if(p.start&&!start){start=p.start;roundEnd=p.roundEnd}});
+const current=channel;channel.on('presence',{event:'sync'},()=>{if(channel!==current||!playing)return;let state=current.presenceState();players=Object.keys(state).sort((a,b)=>(state[a][0].joined||0)-(state[b][0].joined||0)||a.localeCompare(b));if(players.indexOf(id)>=4){fail('This café is full (4 players). Choose another code.');return}host=players[0];if(!spawned&&players.includes(id)){spawned=true;let sp=spawn[players.indexOf(id)];if(sp){local.x=sp[0];local.z=sp[1]}}for(let [k,a] of remote)if(!players.includes(k)){a.root.dispose();remote.delete(k);for(let p of props)if(p.owner===k)p.owner=null}if(players.length>=2&&!start&&id===host){resetRoom();start=Date.now();roundEnd=start+300000;send('round',{start,roundEnd});toast('The afternoon begins.')}if(!start)toast('Warm-up · café resets when play begins');});
+channel.on('broadcast',{event:'round'},({payload:p})=>{if(!start&&Number.isFinite(p.start)&&Number.isFinite(p.roundEnd)){resetRoom();start=p.start;roundEnd=p.roundEnd;toast('The afternoon begins.')}});
+channel.on('broadcast',{event:'state'},({payload:p})=>{if(p.id===id||!players.includes(p.id)||!Number.isFinite(p.x)||!Number.isFinite(p.z))return;let a=remote.get(p.id);if(!a){a=actor(p.id,Math.abs(p.style|0)%cloth.length,clamp(p.x,-5,5),clamp(p.z,-5.3,7));remote.set(p.id,a)}a.tx=clamp(p.x,-5,5);a.tz=clamp(p.z,-5.3,7);a.tYaw=p.yaw||0;a.pose=p.pose==='sit'?'sit':'stand';a.hold=typeof p.hold==='string'?p.hold:null;if(p.start&&!start){resetRoom();start=p.start;roundEnd=p.roundEnd}});
 channel.on('broadcast',{event:'prop'},({payload:s})=>{let p=props.find(a=>a.id===s.id);if(!p||!players.includes(s.by)||!Number.isFinite(s.stamp)||p.stamp>s.stamp||![s.x,s.y,s.z].every(Number.isFinite))return;p.stamp=s.stamp;setProp(p,s)});
 channel.on('broadcast',{event:'impact'},({payload:p})=>{
  if(!p||!players.includes(p.by)||!Number.isFinite(p.at)||Math.abs(Date.now()-p.at)>3000||!Number.isFinite(p.x)||!Number.isFinite(p.z)||Math.hypot(p.x,p.z)>1.01)return
@@ -238,8 +246,6 @@ channel.subscribe(async(status)=>{if(channel!==current||!playing)return;if(statu
 $('join').onclick=()=>{let code=$('room').value.trim().toUpperCase().replace(/[^A-Z0-9]/g,'');if(code.length<3){$('status').textContent='Enter a room code of at least 3 letters.';return}begin(code,false)};
 $('create').onclick=()=>{let code=crypto.randomUUID().replaceAll('-','').slice(0,6).toUpperCase();$('room').value=code;begin(code,false)};
 $('solo').onclick=()=>begin('PRACTICE',true);$('leave').onclick=back;let pressTime=0;$('grab').onpointerdown=()=>{pressTime=performance.now()};$('grab').onclick=()=>{if(held&&pressTime&&performance.now()-pressTime>320)drop(true);else grab();pressTime=0};$('use').onclick=use;
-$('move').addEventListener('pointerdown',e=>{if(moveId!==null)return;moveId=e.pointerId;origin=[e.clientX,e.clientY];e.currentTarget.setPointerCapture(e.pointerId)});
-$('move').addEventListener('pointermove',e=>{if(e.pointerId!==moveId)return;let x=(e.clientX-origin[0])/45,y=(e.clientY-origin[1])/45,m=Math.max(1,Math.hypot(x,y));joy={x:x/m,y:y/m}});
 const fingers=new Map()
 if($('look').style){$('look').style.width='55%';$('look').style.height='100%';$('leave').style.zIndex='2'}
 
@@ -247,20 +253,39 @@ let pitch=.27,angle=0,elevation=.27,range=4.35,previousTap=0
 function pinch(){const [a,b]=fingers.values();return Math.hypot(a.x-b.x,a.y-b.y)}
 function home(){camYaw=angle+Math.atan2(Math.sin(local.yaw-angle),Math.cos(local.yaw-angle));pitch=.27;zoom=4.35}
 const pad=$('look')
-pad.addEventListener('pointerdown',e=>{
- if(fingers.size>=2)return
- fingers.set(e.pointerId,{x:e.clientX,y:e.clientY,start:performance.now(),travel:0})
- if(fingers.size===2)for(const f of fingers.values())f.travel=99
- pad.setPointerCapture(e.pointerId)
-})
-pad.addEventListener('pointermove',e=>{
- const f=fingers.get(e.pointerId);if(!f)return
- const duo=fingers.size===2,old=duo?pinch():0
- const dx=e.clientX-f.x,dy=e.clientY-f.y
- f.x=e.clientX;f.y=e.clientY;f.travel+=Math.hypot(dx,dy)
- if(duo){zoom=clamp(zoom*Math.max(15,old)/Math.max(15,pinch()),2.35,7);return}
- camYaw-=dx*.009;pitch=clamp(pitch+dy*.005,-.08,1.06)
-})
+const stick=$('move')
+if(stick.style)stick.style.height='100%'
+if($('near'))$('near').onclick=()=>zoom=clamp(zoom-.8,2.35,7)
+if($('far'))$('far').onclick=()=>zoom=clamp(zoom+.8,2.35,7)
+if($('center'))$('center').onclick=home
+function finger(x,y){return {x,y,start:performance.now(),travel:0}}
+for(const zone of [stick,pad]){
+ zone.addEventListener('pointerdown',e=>{
+  if(fingers.size>=2)return
+  zone.setPointerCapture(e.pointerId)
+  if(zone===stick&&moveId===null&&!fingers.size&&e.pointerType!=='mouse'){
+   moveId=e.pointerId;origin=[e.clientX,e.clientY];return
+  }
+  // Preserve an active movement stick. A resting left thumb can join a pinch.
+  if(moveId!==null&&!fingers.size&&Math.hypot(joy.x,joy.y)<.09){
+   fingers.set(moveId,finger(...origin));moveId=null;joy={x:0,y:0}
+  }
+  fingers.set(e.pointerId,finger(e.clientX,e.clientY))
+  if(fingers.size===2)for(const f of fingers.values())f.travel=99
+ })
+ zone.addEventListener('pointermove',e=>{
+  if(e.pointerId===moveId){
+   const x=(e.clientX-origin[0])/36,y=(e.clientY-origin[1])/36,m=Math.max(1,Math.hypot(x,y))
+   joy={x:x/m,y:y/m};return
+  }
+  const f=fingers.get(e.pointerId);if(!f)return
+  const duo=fingers.size===2,old=duo?pinch():0
+  const dx=e.clientX-f.x,dy=e.clientY-f.y
+  f.x=e.clientX;f.y=e.clientY;f.travel+=Math.hypot(dx,dy)
+  if(duo){zoom=clamp(zoom*Math.max(15,old)/Math.max(15,pinch()),2.35,7);return}
+  camYaw-=dx*.011;pitch=clamp(pitch+dy*.006,-.08,1.06)
+ })
+}
 window.addEventListener('wheel',e=>{if(playing){e.preventDefault();zoom=clamp(zoom*Math.exp(e.deltaY*.0013),2.35,7)}},{passive:false})
 function clear(e){
  if(e.pointerId===moveId){moveId=null;joy={x:0,y:0}}
@@ -285,7 +310,7 @@ function orbit(dt){
 for(let el of [$('move'),$('look')])for(let type of ['pointerup','pointercancel','lostpointercapture'])el.addEventListener(type,clear);
 window.addEventListener('keydown',e=>{if(!playing)return;keys[e.code]=true;if(['Space','KeyE','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code))e.preventDefault();if(!e.repeat&&e.code==='KeyE'){if(held&&e.shiftKey)drop(true);else grab()};if(!e.repeat&&e.code==='Space')use()});window.addEventListener('keyup',e=>delete keys[e.code]);window.addEventListener('blur',()=>{keys={};joy={x:0,y:0};moveId=null;fingers.clear()});
 function update(dt,now){if(!playing){showFront(true);camera.position.set(4.7,1.8,-7.4);camera.setTarget(V(-1.2,1.6,.1));for(let a of npcs)pose(a,dt);return}
-if(!ended){let x=joy.x+(keys.KeyD||keys.ArrowRight?1:0)-(keys.KeyA||keys.ArrowLeft?1:0),z=-joy.y+(keys.KeyW||keys.ArrowUp?1:0)-(keys.KeyS||keys.ArrowDown?1:0),l=Math.max(1,Math.hypot(x,z));x/=l;z/=l;if(Math.hypot(x,z)>.12&&local.pose==='sit')local.pose='stand';let dx=x*Math.cos(camYaw)+z*Math.sin(camYaw),dz=z*Math.cos(camYaw)-x*Math.sin(camYaw);let blend=Math.min(1,dt*8);local.vx+=(dx*2.2-local.vx)*blend;local.vz+=(dz*2.2-local.vz)*blend;if(local.pose==='stand')walk(dt);if(!(local.rebound>Date.now())&&Math.hypot(dx,dz)>.13)local.yaw=Math.atan2(dx,dz);
+if(!ended){let x=joy.x+(keys.KeyD||keys.ArrowRight?1:0)-(keys.KeyA||keys.ArrowLeft?1:0),z=-joy.y+(keys.KeyW||keys.ArrowUp?1:0)-(keys.KeyS||keys.ArrowDown?1:0),l=Math.max(1,Math.hypot(x,z));x/=l;z/=l;if(Math.hypot(x,z)>.12&&local.pose==='sit')local.pose='stand';let dx=x*Math.cos(camYaw)+z*Math.sin(camYaw),dz=z*Math.cos(camYaw)-x*Math.sin(camYaw);let blend=Math.min(1,dt*8);local.vx+=(dx*2.2-local.vx)*blend;local.vz+=(dz*2.2-local.vz)*blend;if(local.pose==='stand')walk(dt,dx,dz);if(!(local.rebound>Date.now())&&Math.hypot(dx,dz)>.13)local.yaw=Math.atan2(dx,dz);
 if(held){let p=held,px=local.x+Math.sin(local.yaw)*.53+Math.cos(local.yaw)*.24,pz=local.z+Math.cos(local.yaw)*.53-Math.sin(local.yaw)*.24;p.root.position.x+=(px-p.root.position.x)*Math.min(1,dt*11);p.root.position.z+=(pz-p.root.position.z)*Math.min(1,dt*11);p.root.position.y+=(1.1-p.root.position.y)*Math.min(1,dt*11);p.root.rotation.z=clamp(local.vx*.14,-.35,.35);p.root.rotation.x=clamp(local.vz*.12,-.3,.3)}
 for(let p of props){if(p.owner&&p.owner!==id){let a=remote.get(p.owner);if(a){p.root.position.set(a.x+Math.sin(a.yaw)*.5+Math.cos(a.yaw)*.24,1.1,a.z+Math.cos(a.yaw)*.5-Math.sin(a.yaw)*.24)}}if(!p.active)continue;p.vy-=dt*8;p.root.position.y+=p.vy*dt;p.root.position.x+=p.vx*dt;p.root.position.z+=p.vz*dt;
 let pos=p.root.position;
@@ -304,7 +329,7 @@ for(let a of remote.values()){a.vx=(a.tx-a.x)*5;a.vz=(a.tz-a.z)*5;let k=Math.min
 orbit(dt);
 if(now>lastToast)$('toast').textContent='';if(!ended)$('hint').textContent=!start?'Share room '+room+' · waiting for 2 clients':held?'Hold Drop to toss':selected?'Nearby: '+selected.kind:selectedChair?'Chair':'';
 $('hint').hidden=!$('hint').textContent;let remaining=Math.max(0,Math.ceil((roundEnd-Date.now())/1000));$('clock').textContent=start?Math.floor(remaining/60)+':'+String(remaining%60).padStart(2,'0'):'Waiting · '+Math.min(4,players.length)+'/4';
-if(online&&now-lastNet>125){lastNet=now;send('state',{id,style:local.style,x:local.x,z:local.z,yaw:local.yaw,pose:local.pose,hold:local.hold,start,roundEnd})}if(online&&host===id&&now-lastState>2000){lastState=now;send('world',{by:id,falls:pieces.filter(f=>f.down).map(f=>({i:f.index,x:f.nx,z:f.nz,at:f.at})),props:props.map(p=>({...propState(p),stamp:p.stamp}))})}
+if(start&&online&&now-lastNet>125){lastNet=now;send('state',{id,style:local.style,x:local.x,z:local.z,yaw:local.yaw,pose:local.pose,hold:local.hold,start,roundEnd})}if(start&&online&&host===id&&now-lastState>2000){lastState=now;send('world',{by:id,falls:pieces.filter(f=>f.down).map(f=>({i:f.index,x:f.nx,z:f.nz,at:f.at})),props:props.map(p=>({...propState(p),stamp:p.stamp}))})}
 }
 let quality=Math.max(1,Math.sqrt(innerArea()/420000));function innerArea(){return (window.innerWidth||844)*(window.innerHeight||390)};engine.setHardwareScalingLevel(quality);let last=0,frameCost=0,frames=0;function frame(now){requestAnimationFrame(frame);if(document.hidden||now-last<(playing?33.33:150))return;let dt=Math.min(.055,(now-last)/1000||.033);last=now;let t=performance.now();update(dt,now);scene.render(false);frameCost+=performance.now()-t;if(++frames===120){if(frameCost/frames>26&&quality<Math.sqrt(innerArea()/180000)){quality+=.25;engine.setHardwareScalingLevel(quality)}frameCost=frames=0}}
 requestAnimationFrame(frame);window.addEventListener('resize',()=>engine.resize());document.addEventListener('visibilitychange',()=>{if(document.hidden){joy={x:0,y:0};keys={}}else last=performance.now()});
