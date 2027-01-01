@@ -20,6 +20,6 @@ Open https://jeandegerson.github.io/les-clients/ on a WebGL-enabled browser. Rot
 - Physical interactions are deliberately simplified (not a full rigid-body simulation). Characters do not yet have detailed custom models, advanced procedural IK or full furniture physics.
 
 ## Tests
-Install dev dependencies with npm install; then npm test for a Babylon NullEngine smoke test and npm run test:realtime for a two-connection live presence/broadcast test. Both passed during development. The game uses pinned browser CDN versions; development tests use the locally available pinned test versions.
+Install dev dependencies with npm install; then npm test for a Babylon NullEngine smoke test and npm run test:realtime for a two-connection live presence/broadcast test. Both passed during development. Run npm run test:match for the live two-client round-start and avatar-replication smoke test; this also passed after fixing channel teardown. The game uses pinned browser CDN versions; development tests use the locally available pinned test versions.
 
 The published HTML was verified, but cloud Chrome lacks WebGL, so rendered gameplay and sustained device testing remain outstanding. In particular, run a 20-minute two-player iPhone 13 Safari session to assess heat, battery drain, touch accuracy and frame pacing before calling this production-ready.
