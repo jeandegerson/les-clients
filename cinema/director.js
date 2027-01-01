@@ -3,7 +3,7 @@ window.studio = (() => {
   let time = 0, plan, events = [], last, log = [];
   const objects = Object.fromEntries([
     ...chairs.map((c,i)=>['chair'+i,c]), ...tables.map((c,i)=>['table'+i,c]),
-    ...props.map(p=>[p.id,p]), ['waiter',npcs.find(n=>n.waiter)]
+    ...props.map(p=>[p.id,p]), ['waiter',npcs.find(n=>n.waiter)],['customer',npcs[0]]
   ]);
   function point(name) {
     const subject = name === 'actor' ? local : objects[name];
@@ -35,7 +35,7 @@ window.studio = (() => {
     if(op==='orderCoffee'&&!(orderMask(local)&1))return;
     if(op==='callWaiter'&&waiterVisitState(local)!=='visited')return;
     if(local.hard||local.busy)return;
-    if(!['grab','sit','stand','drop','drink','read','eat','orderCoffee','callWaiter','sweep','stopRead'].includes(op))
+    if(!['grab','sit','stand','drop','drink','pour','read','eat','orderCoffee','callWaiter','sweep','stopRead'].includes(op))
       throw Error('Unknown action '+op);
     request(op,subject);
     last=start;
@@ -56,6 +56,10 @@ window.studio = (() => {
     await window.LC_READY;
     plan=recipe;
     connect=()=>{players=[id];host=id;start=Date.now()};
+    if(plan.spawn!==undefined){
+      if(!Number.isInteger(plan.spawn)||!spawn[plan.spawn])throw Error("Unknown spawn");
+      [spawn[0],spawn[plan.spawn]]=[spawn[plan.spawn],spawn[0]];
+    }
     begin();
     engine.setHardwareScalingLevel(1);
     engine.setSize(width,height);
@@ -120,7 +124,8 @@ window.studio = (() => {
     if(!subject)throw Error('Missing film subject: '+plan.subject);
     const motion=subject.paperMotion;
     const age=elapsed-(local.biteAt??-100);
-    evidence.push({time,held:subject.owner===local.id,reading:local.use==='read',
+    evidence.push({time,fill:subject.liquid?.fill,spillCry:people().some(a=>a.splashMemory?.source===subject.id&&a.splashMemory?.cried),
+      held:subject.owner===local.id,reading:local.use==='read',
       jaw:local.jaw?.rotation.x||0,chew:age>.18&&age<1.17?local.jaw?.rotation.x||0:0,
       bites:subject.bites||0,consumed:!!subject.used,
       readingSpread:local.use==='read'&&subject.owner===local.id?motion?.spread||0:0,

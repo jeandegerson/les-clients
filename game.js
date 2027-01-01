@@ -692,7 +692,7 @@ function coffeeDrip(f,amount,reactive=ownerSim&&authority()){
  if(l.budget<.035||coffeeEffects.length>=36)return;
  const volume=l.budget,size=CUP_SCALE*Math.min(.024,.010+Math.sqrt(volume)*.022),reactionVolume=reactive?Math.min(volume,l.reactionBudget||0):0;l.budget=0;l.reactionBudget=0;
  const rim=coffeeRim(coffeeNormal(f)).point.applyRotationQuaternion(f.root.rotationQuaternion||B.Quaternion.Identity()).addInPlace(f.root.position);
- const droplet=sph('falling coffee',rim.x,rim.y,rim.z,size,size*1.65,size,coffeeMaterial,null,null,false);
+ const droplet=sph('falling coffee',rim.x,rim.y,rim.z,size*1.55,size*3.3,size*1.55,coffeeMaterial,null,null,false);
  const v=(f.rb?f.rb.getLinearVelocity():f.holdVelocity||V()).scale(.42);v.y-=.20;
  coffeeEffects.push({mesh:droplet,v,size,volume,life:9,puddle:false,personHit:false,reactive,reactionVolume,splashAge:0,source:f.id||f.i,sourceOwner:owner,sipSource:sip})
 }
@@ -1454,6 +1454,7 @@ function playVoice(event){
  if(!Array.isArray(event)||event.length!==7)return false;
  const [actorID,kind,variant,x,z,strength,rate]=event;
  if(typeof actorID!=='string'||!voiceKinds.has(kind)||![1,2].includes(variant)||![x,z,strength,rate].every(Number.isFinite)||Math.abs(x)>6||z< -6||z>12.55||strength<0||strength>1||rate<.88||rate>1.12)return false;
+ if(kind==='scream'){const actor=people().find(a=>a.id===actorID);if(actor)actor.cryTime=streetClock}
  cafeAudio?.effect('voice_'+kind+variant,x,z,strength,rate);return true
 }
 function reactVoice(a,kind,strength=.40){
@@ -1593,7 +1594,7 @@ function resetRoom(){
  for(const s of fragments)s.shard.dispose();fragments.length=0
  for(const d of coffeeEffects)d.mesh.dispose();coffeeEffects.length=0
  for(const a of allPeople()){
-  a.biteAt=null;a.jawOpen=0;a.lastNetBite=undefined;
+  a.cryTime=null;a.biteAt=null;a.jawOpen=0;a.lastNetBite=undefined;
   releaseBody(a);a.streetMode=null;a.streetSide=0;a.streetWait=0;a.streetLeaving=false;a.streetLeaveAt=190;a.streetExitSince=0;a.streetStandUntil=0;a.streetEntryGrace=0;a.streetArrival=false;a.freeUntil=0;a.busy=false;a.hard=false;a.seat=null;a.pose='stand';a.grip=null;a.pulledBy=null;a.hold=null;a.use=null;a.usePose=0;a.useStart=0;a.hit=0;a.lastShock=-1;a.jx=a.jz=a.stagger=a.noSit=a.inX=a.inZ=0;a.netJoints=null;for(const n of a.parts)n.rotationQuaternion=null;a.wishX=a.wishZ=0;a.goal=null;a.serviceReach=null;a.servicePath=null;a.sweepTarget=null;a.lastSweep=-1;a.furnitureTask=null;a.furnitureRetry=0;a.voiceMemory=null;a.splashMemory=null;a.customerOrdered=false;a.customerOrderTable=null;a.customerOrderUntil=0;a.waiterVisit=null;a.waiterChair=-1;a.waiterVisitSerial=0;a.waiterGreeted=false;a.callGesture=null
   a.root.rotationQuaternion=originQ()
  }
@@ -1658,7 +1659,9 @@ function biteMotion(a,dt){
    clamp((phase-.23)/.31,0,1)*clamp((.86-phase)/.16,0,1):0;
  const t=clamp((age-.115)/1.1,0,1);
  const chew=Math.sin(t*Math.PI*3)**2*(1-.4*t);
- const target=a.hard?0:Math.max(open,chew*.24);
+ const cryAge=streetClock-(a.cryTime??-100);
+ const cry=cryAge>=0&&cryAge<1.04?Math.min(1,cryAge*16,(1.04-cryAge)*4)*(.89+.11*Math.sin(cryAge*22)):0;
+ const target=a.hard?0:Math.max(open,chew*.24,cry);
  a.jawOpen=(a.jawOpen||0)+(target-(a.jawOpen||0))*(1-Math.exp(-dt*33));
  if(a.fingers){
   const amount=a.hold?.startsWith('bread')?.93:0;
@@ -1677,11 +1680,12 @@ function stepUse(a,dt,speed){
  const p=a.use&&heldProp(a);
  if(a.use&&(!p||a.hard||a.pulledBy||a.grip||speed>.15))endUse(a);
  const age=elapsed-(a.useStart||0);
+ if(a.use==='pour'&&age>=2.05)endUse(a);
  if(a.use==='drink'&&age>=2.82)endUse(a);
  if(a.use==='sweep'&&age>=2.8)endUse(a);
  if(a.use==='eat'&&age>=a.eatDuration)endUse(a);
  const bitePhase=age%1.85;
- const goal=a.use==='read'||a.use==='sweep'?1:a.use==='drink'?Math.min(1,Math.max(0,age/.68),Math.max(0,(2.82-age)/.66)):a.use==='eat'?Math.min(1,Math.max(0,bitePhase/.52),Math.max(0,(1.42-bitePhase)/.62)):0;
+ const goal=a.use==='pour'?clamp(Math.min(age/.82,(2.05-age)/.55),0,1):a.use==='read'||a.use==='sweep'?1:a.use==='drink'?Math.min(1,Math.max(0,age/.68),Math.max(0,(2.82-age)/.66)):a.use==='eat'?Math.min(1,Math.max(0,bitePhase/.52),Math.max(0,(1.42-bitePhase)/.62)):0;
  a.usePose=(a.usePose||0)+(goal-(a.usePose||0))*(1-Math.exp(-dt*12));
  if(a.usePose<.001)a.usePose=0
 }
@@ -2067,6 +2071,11 @@ function heldTargets(a,f,yaw){
  if(wide){const y=reading?1.37:(a.seat?1.31:1.22),z=reading?.39:.40;
   right=world(V(.23,y,z));left=world(V(-.23,y,z))
  }
+ if(f.kind==='coffee'&&a.use==='pour'){
+  const reach=clamp((a.usePose||0)*1.65,0,1);
+  right=B.Vector3.Lerp(right,world(V(.12,1.62,.50)),reach);
+  a.sipTarget=right
+ }
  if(f.kind==='coffee'&&a.use==='drink'){
   const rot=Q.RotationYawPitchRoll(actorYaw(a),sipTilt(a),0),mouth=mouthPoint(a),lip=CUP_LIP,handle=CUP_GRIP;
   const target=mouth.add(handle.subtract(lip).applyRotationQuaternion(rot));
@@ -2279,7 +2288,7 @@ function drive(a,dt){
   const signal=callGesturePose(a,item);
   // A small damped physical hand motor corrects the angular solver when
   // the elbow is deeply flexed. No arm or cup teleport; contacts persist.
-  if(a.sipTarget&&(a.use==='drink'||a.use==='eat')){
+  if(a.sipTarget&&(a.use==='drink'||a.use==='eat'||a.use==='pour')){
    const fore=a.links[6],hand=handPoint(a,1),gap=a.sipTarget.subtract(hand);
    const v=fore.b.getLinearVelocity().add(B.Vector3.Cross(fore.b.getAngularVelocity(),hand.subtract(fore.n.position)));
    const motion=v.subtract(b.getLinearVelocity());
@@ -2523,7 +2532,8 @@ function gripTransform(f,a,physical=true){
   if(reading)scale=clamp(span/.46,.78,1.18)
  }else if(f.kind==='coffee'){
   const e=a.root.rotationQuaternion?.toEulerAngles()||V(),drinking=a.use==='drink';
-  rot=Q.RotationYawPitchRoll(yaw,drinking?sipTilt(a):clamp(e.x*.48,-.18,.18),clamp(e.z*.48,-.18,.18));grip=CUP_GRIP
+  const pour=clamp(((a.usePose||0)-.58)/.42,0,1);
+  rot=Q.RotationYawPitchRoll(yaw,a.use==='pour'?1.93*pour:drinking?sipTilt(a):clamp(e.x*.48,-.18,.18),clamp(e.z*.48,-.18,.18));grip=CUP_GRIP
  }else if(f.kind==='croissant'){
   rot=pastryRotation(yaw,a.use==='eat'?a.usePose||0:0);grip=pastryGrip()
  }else if(f.kind==='paper'){
@@ -2637,12 +2647,12 @@ function act(a,op,f){
  if(['orderCoffee','orderCroissant','orderBoth'].includes(op)){acceptOrder(a,op);return}
  if(op==='sit'){if(!a.seat&&canSit(a,f))sit(a,f);return}
  if(op==='sweep'){if(!Math.hypot(a.wishX||0,a.wishZ||0)||Math.hypot(a.wishX||0,a.wishZ||0)<.15)startSweep(a);return}
- if(op==='read'||op==='drink'||op==='eat'||op==='stopRead'){
+ if(op==='read'||op==='pour'||op==='drink'||op==='eat'||op==='stopRead'){
   if(a.grip||a.pulledBy)return;
   const item=heldProp(a);
   if(op==='stopRead'){if(a.use==='read')endUse(a);return}
   if(!item||a.use||Math.hypot(a.wishX||0,a.wishZ||0)>.15)return;
-  if(op==='read'&&item.kind==='paper'||op==='drink'&&item.kind==='coffee'&&item.liquid.fill>.001||op==='eat'&&item.kind==='croissant'&&(item.bites||0)<3){
+  if(op==='read'&&item.kind==='paper'||(op==='drink'||op==='pour')&&item.kind==='coffee'&&item.liquid.fill>.001||op==='eat'&&item.kind==='croissant'&&(item.bites||0)<3){
    a.use=op;a.useStart=elapsed;a.usePose=0;a.sipAngle=0;if(op==='drink')item.sipRemaining=.26;if(op==='eat'){a.eatCycle=-1;a.eatDuration=(3-(item.bites||0))*1.85}
   }
   return
@@ -3002,7 +3012,7 @@ function listen(ch){
  })
  ch.on('broadcast',{event:'act'},({payload:p})=>{
   if(!p||host!==id||!players.includes(p.by)||!start)return
-  if(!['drop','escape','grab','sit','stand','read','stopRead','drink','eat','sweep','orderCoffee','orderCroissant','orderBoth','callWaiter'].includes(p.op))return
+  if(!['drop','escape','grab','sit','stand','read','stopRead','drink','pour','eat','sweep','orderCoffee','orderCroissant','orderBoth','callWaiter'].includes(p.op))return
   const actor=getPlayer(p.by);
   if((p.op==='callWaiter'||p.op.startsWith('order'))&&Number.isInteger(p.visit)&&p.visit!==actor.waiterVisitSerial)return;
   act(actor,p.op,p.op==='grab'&&p.person?people().find(a=>a.id===p.person):Number.isInteger(p.i)?things[p.i]:null)
@@ -3053,7 +3063,7 @@ function listen(ch){
    a.netBitePhase=Number.isFinite(row[24])?row[24]/1000:0;
    if(Number.isFinite(row[25])&&a.lastNetBite!==row[25]&&a.lastNetBite!==undefined)noteBite(a);
    a.lastNetBite=row[25];
-   a.vx=row[9];a.vz=row[10];a.hard=!!row[11];a.seat=pieces[row[12]]||null;a.pose=a.seat?'sit':'stand';a.hold=row[13];a.busy=!!row[16];a.use=['read','drink','eat','sweep'].includes(row[17])?row[17]:null;a.sweepTarget=a.use==='sweep'&&Array.isArray(row[20])&&row[20].length===2&&row[20].every(Number.isFinite)?row[20]:null;a.usePose=Number.isFinite(row[18])?clamp(row[18]/1000,0,1):0;a.sipAngle=Number.isFinite(row[19])?clamp(row[19]/1000,-1.4,0):0;a.netJoints=Array.isArray(row[14])&&row[14].length===36&&row[14].every(Number.isFinite)?row[14]:null;
+   a.vx=row[9];a.vz=row[10];a.hard=!!row[11];a.seat=pieces[row[12]]||null;a.pose=a.seat?'sit':'stand';a.hold=row[13];a.busy=!!row[16];a.use=['read','drink','pour','eat','sweep'].includes(row[17])?row[17]:null;a.sweepTarget=a.use==='sweep'&&Array.isArray(row[20])&&row[20].length===2&&row[20].every(Number.isFinite)?row[20]:null;a.usePose=Number.isFinite(row[18])?clamp(row[18]/1000,0,1):0;a.sipAngle=Number.isFinite(row[19])?clamp(row[19]/1000,-1.4,0):0;a.netJoints=Array.isArray(row[14])&&row[14].length===36&&row[14].every(Number.isFinite)?row[14]:null;
    if(a.seat&&['first','called','visited'].includes(row[21])&&Number.isInteger(row[22])&&row[22]>=0){
     a.waiterChair=a.seat.i;a.waiterVisit=row[21];a.waiterVisitSerial=row[22]
    }else if(!a.seat){a.waiterChair=-1;a.waiterVisit=null}
@@ -4178,6 +4188,7 @@ function useAction(){
  else if(held?.kind==='coffee'&&held.liquid.fill>.001)request('drink',held);
  else if(held?.kind==='croissant'&&(held.bites||0)<3)request('eat',held)
 }
+$('pour').onclick=()=>{if(playing&&held?.kind==='coffee')request('pour',held)};
 $('seatAction').onclick=seatAction;$('useAction').onclick=useAction;
 $('callWaiter').onclick=()=>request('callWaiter');
 for(const [button,op] of [['orderCoffee','orderCoffee'],['orderCroissant','orderCroissant'],['orderBoth','orderBoth']])$(button).onclick=()=>request(op);
@@ -4210,7 +4221,9 @@ function contextualActions(){
  if(!seatButton.hidden)setText('seatAction',local.seat?'Stand':'Sit')
  const use=held?.kind==='broom'&&!local.seat?'Sweep':held?.kind==='paper'?'Read':held?.kind==='coffee'&&held.liquid.fill>.001?'Drink':held?.kind==='croissant'&&(held.bites||0)<3?'Eat':null
  useButton.hidden=!use||!free
- useButton.disabled=local.use==='drink'||local.use==='eat'||local.use==='sweep'
+ $('pour').hidden=!free||held?.kind!=='coffee'||held.liquid.fill<=.001;
+ $('pour').disabled=!!local.use;
+ useButton.disabled=local.use==='pour'||local.use==='drink'||local.use==='eat'||local.use==='sweep'
  if(!useButton.hidden)setText('useAction',local.use==='read'?'Stop reading':local.use==='drink'?'Drinking…':local.use==='eat'?'Eating…':local.use==='sweep'?'Sweeping…':use)
  const release=held||local.pulledBy||local.busy
  grab.hidden=!release&&(!selected||!free)
