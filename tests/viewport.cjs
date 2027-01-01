@@ -1,0 +1,10 @@
+const assert=require('node:assert/strict'),fs=require('node:fs');
+const {measure,point}=require('../viewport.js');
+assert.deepEqual(measure(undefined,844,275),{width:844,height:275,scale:1,left:0,top:0});
+assert.deepEqual(measure({width:195,height:340,scale:2,pageLeft:43,pageTop:118},390,680),{width:390,height:680,scale:2,left:43,top:118});
+assert.deepEqual(measure({width:281.33,height:91.66,scale:3,offsetLeft:120,offsetTop:18},844,275,4,6),{width:844,height:275,scale:3,left:124,top:24});
+assert.deepEqual(measure({width:0,height:0,scale:0,pageLeft:-10,pageTop:-30},390,275),{width:390,height:275,scale:1,left:0,top:0});
+assert.deepEqual(point(143,168,{left:43,top:118,width:195,height:340},390,680),{x:200,y:100});
+assert(!/html,body\{position:fixed/.test(fs.readFileSync('style.css','utf8')));
+assert(fs.readFileSync('index.html','utf8').includes('id="stage"'));
+console.log('PASS visual viewport compensation, toolbar and orientation dimensions, page offset and inverse pointer scaling');

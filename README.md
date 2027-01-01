@@ -1,4 +1,4 @@
-# We Are Still Alive — v0.17
+# We Are Still Alive — v0.18
 A mobile-first, low-poly Parisian café physical simulation. No names or player badges appear in the 3D scene. Built with Babylon.js and Supabase Realtime; hosted on GitHub Pages.
 
 ## Play
@@ -71,3 +71,6 @@ The awning has its own oriented obstruction volumes and fades only when between 
 
 ### v0.17 fixed camera and direct selection
 The camera is fixed at 5.15 metres, with orbit input retained but no zoom controls or gestures. A short tap or click ray-selects visible, reachable objects even outside the look cone; dragging and two-thumb movement/orbit remain separate. Dragging or moving out of reach clears the tapped target. Safari gesture cancellation and CSS suppress browser selection and touch callouts during play. Nearby building wall groups include attached masonry, glazing, windows, signs and balcony details; occlusion uses the actual current player position, not the lagged camera focus. Furniture and the bar remain opaque.
+
+### v0.18 responsive browser viewport
+A single game shell follows the actual visible viewport when Safari restores a magnified page, changes orientation, or expands/collapses its toolbar. Inverse browser-scale compensation preserves normal-sized UI and camera controls; touch coordinates are translated back into the logical canvas. The menu no longer has a minimum-width overflow. The fixed 5.15 m camera and all v0.17 interaction/occlusion rules are unchanged.

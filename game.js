@@ -1711,10 +1711,14 @@ function tapTarget(ray){
  for(let p=hit.pickedMesh;p;p=p.parent)if(roots.has(p))return roots.get(p)
  return null
 }
+function canvasPoint(x,y){
+ if(window.CafeViewport)return window.CafeViewport.point(x,y,canvas);
+ const rect=canvas.getBoundingClientRect();return {x:x-rect.left,y:y-rect.top}
+}
 function selectAt(x,y){
  if(!playing)return;
- const rect=canvas.getBoundingClientRect();
- const ray=scene.createPickingRay(x-rect.left,y-rect.top,B.Matrix.Identity(),camera);
+ const at=canvasPoint(x,y);
+ const ray=scene.createPickingRay(at.x,at.y,B.Matrix.Identity(),camera);
  tapped=tapTarget(ray);
  contextualActions()
 }
@@ -2207,19 +2211,20 @@ for(const zone of [stick,pad]){
   const moving=zone===stick&&e.pointerType!=='mouse';
   if(moving?moveId!==null:lookId!==null)return
   e.preventDefault();zone.setPointerCapture(e.pointerId);
-  const f={x:e.clientX,y:e.clientY,start:performance.now(),travel:0,multi:false};
+  const at=canvasPoint(e.clientX,e.clientY);
+  const f={x:at.x,y:at.y,start:performance.now(),travel:0,multi:false};
   fingers.set(e.pointerId,f);
-  if(moving){moveId=e.pointerId;origin=[e.clientX,e.clientY]}else lookId=e.pointerId;
+  if(moving){moveId=e.pointerId;origin=[at.x,at.y]}else lookId=e.pointerId;
   if(fingers.size>1)for(const other of fingers.values())other.multi=true
  })
  zone.addEventListener('pointermove',e=>{
   const f=fingers.get(e.pointerId);if(!f)return;
   e.preventDefault();
-  const dx=e.clientX-f.x,dy=e.clientY-f.y;
-  f.x=e.clientX;f.y=e.clientY;f.travel+=Math.hypot(dx,dy);
+  const at=canvasPoint(e.clientX,e.clientY),dx=at.x-f.x,dy=at.y-f.y;
+  f.x=at.x;f.y=at.y;f.travel+=Math.hypot(dx,dy);
   if(f.travel>=7)tapped=null;
   if(e.pointerId===moveId){
-   const x=(e.clientX-origin[0])/36,y=(e.clientY-origin[1])/36,m=Math.max(1,Math.hypot(x,y));
+   const x=(at.x-origin[0])/36,y=(at.y-origin[1])/36,m=Math.max(1,Math.hypot(x,y));
    joy={x:x/m,y:y/m};return
   }
   if(e.pointerId===lookId&&f.travel>=7){camYaw+=dx*.0078;pitch=clamp(pitch+dy*.005,-.055,1.12)}
@@ -2272,7 +2277,7 @@ cafeAudio?.update(now,local,people(),things,angle)
 // meshes and the same fixed-step Havok simulation. The quality floor adapts
 // only downwards during a session; it never oscillates or raises device load.
 const pixelBudget=mobileLight?240000:420000,minPixelBudget=mobileLight?145000:180000;
-function innerArea(){return (window.innerWidth||844)*(window.innerHeight||390)}
+function innerArea(){const v=window.CafeViewport?.dimensions;return v?v.width*v.height:(window.innerWidth||844)*(window.innerHeight||390)}
 function baseScale(){return Math.max(1,Math.sqrt(innerArea()/pixelBudget))}
 function maxScale(){return Math.max(baseScale(),Math.sqrt(innerArea()/minPixelBudget))}
 let quality=baseScale(),last=0,frameCost=0,frameInterval=0,frames=0,menuDirty=true,wasPlaying=false;
@@ -2297,7 +2302,8 @@ function frame(now){
  }
 }
 requestAnimationFrame(frame);
-window.addEventListener('resize',()=>{quality=Math.min(maxScale(),Math.max(baseScale(),quality));engine.setHardwareScalingLevel(quality);engine.resize();menuDirty=true});
+function resizeGame(){cancelInput();quality=Math.min(maxScale(),Math.max(baseScale(),quality));engine.setHardwareScalingLevel(quality);engine.resize();menuDirty=true}
+window.addEventListener(window.CafeViewport?'cafeviewportresize':'resize',resizeGame);
 document.addEventListener('visibilitychange',()=>{cafeAudio?.setHidden(document.hidden);if(document.hidden){cancelInput()}else{last=performance.now();menuDirty=true;frameCost=frameInterval=frames=0}});
 window.addEventListener('pointerdown',()=>{if(playing)cafeAudio?.unlock()});
 const buttons=[$('enter')]
