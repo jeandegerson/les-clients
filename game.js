@@ -760,11 +760,18 @@ function partition(m){
 for(let i=staticMeshes.length-1;i>=0;i--){
  const m=staticMeshes[i],name=partition(m)
  if(!name)continue
- if(!screens.has(name))screens.set(name,{parts:[],bounds:[],oriented:[],meshes:[],alpha:1})
+ if(!screens.has(name))screens.set(name,{parts:[],bounds:[],occlusionBounds:[],oriented:[],meshes:[],alpha:1})
  const group=screens.get(name)
  m.computeWorldMatrix(true)
  const box=m.getBoundingInfo().boundingBox
- group.bounds.push([box.minimumWorld.clone(),box.maximumWorld.clone()])
+ const bounds=[box.minimumWorld.clone(),box.maximumWorld.clone()];
+ group.bounds.push(bounds);
+ // Decorative frames, flower boxes and sign brackets fade along with
+ // their wall but cannot, by themselves, make the entire wall vanish.
+ if(name==='front'?['front pilaster','front lintel','facade base','window stile','column','parapet','café window glazing','upper facade wall'].includes(m.name):
+    name==='left'||name==='right'?['left wall','right wall','left wood','right wood','upper side wall'].includes(m.name):
+    name==='rear'?['rear wall','wainscot'].includes(m.name):
+    name==='canopy'||m.name==='building')group.occlusionBounds.push(bounds)
  // A sloped awning's world AABB contains empty air. Store its three true
  // oriented box bounds so only real camera intersections trigger fading.
  if(name==='canopy')group.oriented.push({inverse:m.getWorldMatrix().clone().invert(),box:[box.minimum.clone(),box.maximum.clone()]})
@@ -788,8 +795,8 @@ for(const g of screens.values()){
  }
  g.parts=null
 }
-function overlaps(eye,aim,box,marginScale=1){
- let lo=0,hi=1
+function overlaps(eye,aim,box,marginScale=0,end=1){
+ let lo=0,hi=end
  for(const axis of ['x','y','z']){
   const d=aim[axis]-eye[axis],margin=(axis==='y'?.08:.14)*marginScale
   const a=box[0][axis]-margin-eye[axis],b=box[1][axis]+margin-eye[axis]
@@ -800,12 +807,16 @@ function overlaps(eye,aim,box,marginScale=1){
  return true
 }
 function fadeScreens(aim,dt){
- const head=aim&&aim.add(V(0,.66,0)),low=aim&&aim.add(V(0,-.54,0))
+ // Use actual finite sight segments, ending slightly inside the silhouette.
+ // A padded box used to intersect even when it was just beyond the avatar.
+ const targets=aim?[aim,aim.add(V(0,.66,0)),aim.add(V(0,-.54,0))]:[];
+ const eye=camera.position;
+ const end=aim?Math.max(0,1-.13/Math.max(.13,B.Vector3.Distance(eye,aim))):0
  for(const g of screens.values()){
-  const blocked=aim&&[aim,head,low].some(target=>overlaps(camera.position,target,g.broad))&&(g.oriented.length?g.oriented.some(({inverse,box})=>{
-   const eye=B.Vector3.TransformCoordinates(camera.position,inverse);
-   return [aim,head,low].some(target=>overlaps(eye,B.Vector3.TransformCoordinates(target,inverse),box,0))
-  }):g.bounds.some(box=>overlaps(camera.position,aim,box)||overlaps(camera.position,head,box)||overlaps(camera.position,low,box)))
+  const blocked=aim&&targets.some(target=>overlaps(eye,target,g.broad,0,end))&&(g.oriented.length?g.oriented.some(({inverse,box})=>{
+   const localEye=B.Vector3.TransformCoordinates(eye,inverse);
+   return targets.some(target=>overlaps(localEye,B.Vector3.TransformCoordinates(target,inverse),box,0,end))
+  }):g.occlusionBounds.some(box=>targets.some(target=>overlaps(eye,target,box,0,end))))
   const goal=blocked?.025:1
   if(g.alpha===goal)continue
   g.alpha=aim?goal+(g.alpha-goal)*Math.exp(-dt*(blocked?23:13)):1
@@ -925,7 +936,7 @@ function combine(node){
 }
 function actor(id,style,x,z,waiter=false){
  const a={id,style,x,z,jx:0,jz:0,inX:0,inZ:0,lastShock:-1,noSit:0,stagger:0,yaw:0,vx:0,vz:0,walk:0,pose:'stand',hold:null,hard:false,hit:0,settled:false,use:null,usePose:0,useStart:0,wishX:0,wishZ:0,waiter,tx:x,tz:z,tYaw:0};
- const root=new B.TransformNode('person',scene);a.root=root;const body=new B.TransformNode('body',scene);body.parent=root;a.body=body;a.shade=shadow(0,0,.77,.62,root);
+ const root=new B.TransformNode('person',scene);a.root=root;const body=new B.TransformNode('body',scene);body.parent=root;a.body=body;a.shade=shadow(x,z,.77,.62);root.onEnabledStateChangedObservable.add(enabled=>a.shade.setEnabled(enabled));root.onDisposeObservable.add(()=>a.shade.dispose());
  if(humanModels?.ready){
   a.head=new B.TransformNode('neck',scene);a.head.parent=body;a.head.position.y=1.53;
   a.fore=[];a.arms=[];a.legs=[];a.shins=[];
@@ -1027,7 +1038,7 @@ function actor(id,style,x,z,waiter=false){
  root.position.set(x,.12,z);if(humanModels?.ready)humanModels.apply(a);return a
 }
 const spawn=[[-.9,-4.2],[.9,-4.1],[-.9,1.0],[.9,1.0]];
-const local=actor('local',1,...spawn[0]);local.root.setEnabled(false);
+const local=actor('local',1,...spawn[0]);local.root.setEnabled(false);local.shade.setEnabled(false);
 const spots=[[-3.82,2],[.45,4.94]]
 for(let i=0;i<spots.length;i++){
  const a=actor(i===0?'npc0':'npc2',[2,0][i],...spots[i],i===1)
@@ -1151,7 +1162,7 @@ function resetRoom(){
  if(!ready)return
  for(const f of things){
   releaseBody(f);f.root.position.copyFrom(f.home);f.root.rotationQuaternion.copyFrom(f.homeRotation||Q.RotationYawPitchRoll(f.ang||0,0,0))
-  f.replaceAt=0;f.lastVoiceTip=-10;f.down=f.used=false;f.owner=f.goal=f.delivered=null;f.root.setEnabled(true);f.drinking=false;f.sipRemaining=0;f.lastCarry=null;f.holdVelocity=null;paperOpen(f,false);coffeeReset(f)
+  f.tidyRetry=0;f.replaceAt=0;f.lastVoiceTip=-10;f.down=f.used=false;f.owner=f.goal=f.delivered=null;f.root.setEnabled(true);f.drinking=false;f.sipRemaining=0;f.lastCarry=null;f.holdVelocity=null;paperOpen(f,false);coffeeReset(f)
   if(f.i<15){f.x=f.home.x;f.z=f.home.z}
  }
  npcs.forEach((a,i)=>{[a.x,a.z]=spots[i];a.mind=null;if(!a.waiter){a.seat=chairs[0];a.pose='sit'}})
@@ -1265,7 +1276,18 @@ function buildPerson(a){
  }
 }
 function ragPose(a,dt){
- a.shade.setEnabled(!a.hard)
+ // Keep the same single soft contact shadow on the supporting surface even
+ // while the physical torso rotates. A shadow parented to a ragdoll would
+ // swivel upright or vanish, making a grounded get-up look like levitation.
+ const p=a.root.position,q=a.root.rotationQuaternion;
+ const up=q?V(0,1,0).applyRotationQuaternion(q):V(0,1,0),hip=p.add(up.scale(.88));
+ const floor=hip.z<.2?.07:.13;
+ const ground=Number.isFinite(a.floor)?Math.max(floor,a.floor):floor;
+ a.shade.setEnabled(a.root.isEnabled());
+ a.shade.position.set(hip.x,ground+.007,hip.z);
+ a.shade.rotation.y=a.yaw;
+ const spread=a.hard?clamp((.85-up.y)*1.1,0,1):0;
+ a.shade.scaling.set(1+.25*spread,1,1+1.2*spread);
  if(!a.links&&!a.netJoints)return
  a.body.rotation.setAll(0);a.body.position.y=0
  if(a.links){
@@ -1287,7 +1309,7 @@ function steer(b,q,target,strength,limit){
 }
 function fall(a){
  if(a.hard)return
- stand(a);a.hard=true;a.hit=a.lastShock=elapsed;a.readyTime=0;a.noSit=elapsed+3
+ stand(a);a.hard=true;a.hit=a.lastShock=elapsed;a.readyTime=0;a.noSit=elapsed+3;a.recovery=null
  if(a.hold)act(a,'drop');
  if(reactVoice(a,'grunt',.49))queueWitness(a,'fall',a.x,a.z)
 }
@@ -1558,6 +1580,47 @@ function heldTargets(a,f,yaw){
  if(a.serviceReach)right=a.serviceReach;
  return {right:armAngles(a,1,right,yaw),left:left&&armAngles(a,0,left,yaw)}
 }
+// A fallen character first folds the legs and braces on hands/knees, then
+// shifts over the feet and extends. Only a real, recent limb contact close
+// to the supporting surface can advance the rise or supply vertical effort.
+function recoveryPose(a,hip,up,alt,v,ground,dt){
+ const r=a.recovery??={progress:0,contactTime:0,pitch:null};
+ const contacts=[];
+ for(const i of [2,4,6,8]){
+  const l=a.links[i],foot=i===4||i===8;
+  if(elapsed-l.touch>.13)continue;
+  const end=l.n.position.add(V(0,foot?-.42:-.207,foot?.035:0).applyRotationQuaternion(l.n.rotationQuaternion));
+  const low=foot?Math.min(end.y,l.n.position.y):end.y;
+  if(low>ground+(foot?.22:.17)||low<ground-.24)continue;
+  const sole=foot&&end.y<=ground+.18&&end.y>=ground-.12&&l.n.position.y-end.y>.18;
+  contacts.push({l,end,foot,sole});
+ }
+ const age=elapsed-a.hit;
+ // An actual strong collision breaks the brace rather than letting a person
+ // rise through the next impact. Ordinary footfall jitter does not.
+ if(age>.3&&a.previous&&Math.hypot(v.x-a.previous.x,v.z-a.previous.z)>1.35){
+  r.progress=Math.min(r.progress,.25);r.contactTime=0;a.readyTime=0;
+ }
+ if(r.pitch===null&&age>.18){
+  const heading=up.x*Math.sin(a.yaw)+up.z*Math.cos(a.yaw);
+  r.pitch=heading<-.12?-.32:.82
+ }
+ const feet=contacts.filter(c=>c.foot).length,soles=contacts.filter(c=>c.sole).length;
+ if(age>.40&&contacts.length){
+  r.contactTime+=dt;
+  // Start the weight transfer with any hand/knee support; later extension
+  // needs at least one leg underneath the body.
+  if(r.progress<.48||feet)r.progress=Math.min(1,r.progress+dt*(r.progress<.48?1.05:1.55));
+ }else r.contactTime=Math.max(0,r.contactTime-dt*2);
+ const t=clamp(r.progress,0,1),extend=clamp((t-.33)/.67,0,1);
+ const smooth=extend*extend*(3-2*extend);
+ // Do not pull the torso above the height reachable by the bent support
+ // limbs. A lower centre of gravity is maintained until the feet engage.
+ const goal=.42+.46*smooth,crouch=1-.94*smooth;
+ const initial=r.pitch??.65,fold=clamp(t/.48,0,1);
+ const pitch=(initial+(.47-initial)*fold)*(1-smooth);
+ return {r,contacts,feet,soles,goal,crouch,pitch,smooth};
+}
 function drive(a,dt){
  if(!a.rb)buildPerson(a)
  const b=a.rb,q=a.root.rotationQuaternion,p=a.root.position,v=b.getLinearVelocity()
@@ -1604,32 +1667,47 @@ function drive(a,dt){
  }
  const age=elapsed-a.hit
  // Re-engage balance only after contact. A fresh impact interrupts the effort.
+ let recovery=null;
  if(a.hard){
+  // A deliberate high-counter scramble naturally includes a temporary fall
+  // while the body is still finding purchase. Preserve that locomotion
+  // controller, rather than treating the climb itself as a floor get-up.
+  const towardCounter=!npcs.includes(a)&&Math.abs(hip.x-counter.x)<1.75&&Math.abs(hip.z-counter.z)<1.45&&
+   (counter.z-hip.z)*dz>0&&Math.abs(dz)>.35;
+  if(!step&&!(a.intent.effort&&towardCounter))recovery=recoveryPose(a,hip,up,alt,v,ground,dt);
   scramble(a,hip,up,alt,v,dt)
   const driveScale=1-.48*a.intent.low
   dx*=driveScale;dz*=driveScale
-  if(age>.8&&up.y>.965&&alt>.775&&alt<1.05&&Math.abs(v.y)<.7&&elapsed-a.support<.16)a.readyTime+=dt
+  if(age>.8&&up.y>.965&&alt>.775&&alt<1.05&&(recovery?recovery.r.progress>.88&&recovery.soles&&Math.abs(v.y)<.55:Math.abs(v.y)<.7&&elapsed-a.support<.16))a.readyTime+=dt
   else a.readyTime=0
-  if(a.readyTime>.12){a.hard=false;a.lastShock=elapsed;a.jx=a.jz=0}
+  if(a.readyTime>.12){a.hard=false;a.lastShock=elapsed;a.jx=a.jz=0;a.recovery=null;recovery=null}
  }
  const m=a.intent,trying=a.hard&&m.effort>0
  const balance=clamp((age-.67)*2,0,1)
  const strength=a.hard?(trying?Math.max(.16+.18*m.effort,balance):balance):1
  const supported=elapsed-a.support<.19
  if(strength>0){
-  const crouch=a.hard?clamp((1-up.y)*1.6+(.77-alt),0,1):0
+  const crouch=recovery?recovery.crouch:a.hard?clamp((1-up.y)*1.6+(.77-alt),0,1):0
   const rate=(a.stagger>elapsed?.035:a.hard?.075:.19)*strength
   const effort=a.waiter&&a.furnitureTask&&a.grip?.target===a.furnitureTask.f&&!a.hard?.07:0;
-  const goal=.88-effort-.26*(c?clamp(1-Math.hypot(c.x-hip.x,c.z-hip.z)*4,0,1):0)-.29*crouch
+  const goal=recovery?recovery.goal:.88-effort-.26*(c?clamp(1-Math.hypot(c.x-hip.x,c.z-hip.z)*4,0,1):0)-.29*crouch
   const lift=clamp((goal-alt)*10+.48,-1.3,2.2)
-  const assist=supported||alt<.3||!!step&&!step.rough
+  const assist=recovery?!!recovery.contacts.length:supported||alt<.3||!!step&&!step.rough
   if(step&&(!step.rough||supported||elapsed-step.start<.23)){
    const rise=clamp((step.top+.97-hip.y)*7,-.8,step.f.bar?4.4:3.5)
    b.applyImpulse(V(0,clamp((rise-v.y)*9,-4,step.rough?18:26),0),p.add(up.scale(1.15)))
   }
   if(assist){
    const dodge=a.hard&&!trying&&age>2.3&&alt<.7?.7:0
-   b.applyImpulse(V((dx+dodge*Math.cos(age*2)-v.x)*rate*(a.pulledBy?4:25),step?0:clamp(lift-v.y,-1.8,2)*strength*6,(dz+dodge*Math.sin(age*2)-v.z)*rate*(a.pulledBy?4:25)),p.add(up.scale(1.145)))
+   const vertical=step?0:recovery?clamp((lift-v.y)*strength*4.2,-1.8,7.5):clamp(lift-v.y,-1.8,2)*strength*6;
+   // The extension reaction is applied only while braced. Load the planted
+   // limbs in the opposite direction, so they do not lift with the torso.
+   if(recovery&&vertical>0){
+    const supports=recovery.feet?recovery.contacts.filter(c=>c.foot):recovery.contacts;
+    const load=vertical*.10/supports.length;
+    for(const contact of supports)contact.l.b.applyImpulse(V(0,-load,0),contact.end)
+   }
+   b.applyImpulse(V((dx+dodge*Math.cos(age*2)-v.x)*rate*(a.pulledBy?4:25),vertical,(dz+dodge*Math.sin(age*2)-v.z)*rate*(a.pulledBy?4:25)),p.add(up.scale(1.145)))
   }
   const yaw=a.yaw,pace=Math.hypot(dx,dz)
   const moving=!c&&(!a.hard||trying&&m.low<.31)&&pace>.08
@@ -1648,7 +1726,7 @@ function drive(a,dt){
     if(depth>0&&side<(f.table?.77:.49))brace=Math.max(brace,clamp(((f.table||f.bar?1.35:1.04)-depth)*3,0,1))
    }
   }
-  const pitch=brace*.17+(step?.18*step.tuck:0)+crawl*.87+crouch*.48+weight*.05+swing*.12+effort*1.7
+  const pitch=recovery?recovery.pitch+crawl*.38:brace*.17+(step?.18*step.tuck:0)+crawl*.87+crouch*.48+weight*.05+swing*.12+effort*1.7
   steer(b,q,Q.RotationYawPitchRoll(yaw+.105*roll,pitch,.065*roll),strength*(a.stagger>elapsed?.09:.36),a.hard?4:7)
   const item=a.hold&&!a.grip&&!a.hard&&!step?heldProp(a):null,targets=item?heldTargets(a,item,yaw):a.waiter&&a.furnitureTask&&a.grip&&!a.hard&&!step?furnitureHands(a,yaw):a.serviceReach&&!a.hard&&!step?{right:armAngles(a,1,a.serviceReach,yaw)}:null;
   for(let i=0;i<a.links.length;i++){
@@ -1668,6 +1746,13 @@ function drive(a,dt){
     z=side*(.1+.16*Math.abs(phase))
     x+=brace*((elbow?-1.28:-.94)-x)
 
+   }
+   if(recovery&&i>0){
+    const low=1-recovery.smooth;
+    if((i-1)%4===0){x=-.91*low;z=side*(.16+.25*low)}
+    if((i-1)%4===1){x=-1.14*low-.18;z=side*.12}
+    if((i-1)%4===2)x=-1.12*low-.055;
+    if((i-1)%4===3)x=.18+1.08*low;
    }
    if(crawl>0&&i>0){
     const beat=side*Math.sin(m.phase)
@@ -1753,9 +1838,9 @@ function letGo(a){
  a.grip=null;a.hold=null
  if(a===local)held=null
 }
-function catchObject(a,f){
+function catchObject(a,f,preferredOffset){
  if(f.freeUntil>elapsed||!f.rb||a===f||a.hold||a.pulledBy||f.pulledBy||f.grip||a.seat===f)return
- const offset=anchor(a,f),point=pointOf(f,offset)
+ const offset=preferredOffset||anchor(a,f),point=pointOf(f,offset)
  if(Math.hypot(a.x-point.x,a.z-point.z)>1.22)return
  stand(a);a.grip={target:f,x:f.x,z:f.z,offset,since:elapsed};a.hold=gripID(f);f.pulledBy=a
  if(a===local)held=f;
@@ -1767,11 +1852,15 @@ function pull(a,dt){
  const point=pointOf(f,grip.offset),fore=a.links[6]
  const hand=fore.n.position.add(V(0,-.207,0).applyRotationQuaternion(fore.n.rotationQuaternion))
  const gap=point.subtract(hand),length=gap.length(),time=elapsed-grip.since
- if(length>1.85||time>.6&&length>1.03){letGo(a);return}
+ if(a.waiter&&a.furnitureTask?.f===f){
+  // The worker has a two-handed hold, including low edges of tipped items.
+  // Ordinary hand tension is still applied; only release if truly out of reach.
+  if(dist(a.x,a.z,furnitureCenter(f))>1.46){letGo(a);return}
+ }else if(length>1.85||time>.6&&length>1.03){letGo(a);return}
  const motion=grip.last?gap.subtract(grip.last).scale(1/dt):V()
  grip.last=gap
  const impulse=gap.scale(9).addInPlace(motion.scale(.47))
- const limit=Math.min(1,time*4)*(f.parts?2.6:(a.furnitureTask?.f===f ? .35 : 1.8))
+ const limit=Math.min(1,time*4)*(f.parts?2.6:(a.furnitureTask?.f===f ? .065 : 1.8))
  if(impulse.length()>limit)impulse.normalize().scaleInPlace(limit)
  fore.b.applyImpulse(impulse,hand)
  f.rb.applyImpulse(impulse.negate(),point)
@@ -1970,7 +2059,7 @@ const fragments=[]
 const fragile=f=>f.kind==='coffee'||f.kind==='plant'
 function makeItemBody(f){
  f.rb=rigid(f.root,f.shape,f.mass)
- if(f.i<15)f.rb.furniture=true
+ if(f.i<15){f.rb.furniture=true;f.tidyCenter=f.rb.getMassProperties().centerOfMass}
  if(!fragile(f))return
  f.crack=false;f.dropSpeed=0
  f.rb.setCollisionCallbackEnabled(true)
@@ -2052,7 +2141,7 @@ function locate(f){
 
 function pass(x,z){if(x< -4.75||x>4.75||z< -5.3||z>7.03)return false;return !colliders.some(c=>Math.abs(x-c.x)<c.w/2+.21&&Math.abs(z-c.z)<c.d/2+.21)}
 function advance(a,dx,dz){if(pass(a.x+dx,a.z))a.x+=dx;if(pass(a.x,a.z+dz))a.z+=dz}
-const PUBLIC_CAFE='CAFE', CHANNEL_PREFIX='we-are-still-alive-cafe-v021:';
+const PUBLIC_CAFE='CAFE', CHANNEL_PREFIX='we-are-still-alive-cafe-v022:';
 let playing=false,room='',channel=null,client=null,online=false,players=[],host='',id='',start=0,held=null,selected=null,camYaw=0,joy={x:0,y:0},keys={},moveId=null,origin=[0,0],lastNet=0,lastState=0;
 let spawned=false,forceFullFrame=false
 function send(event,payload){if(channel&&online)channel.send({type:'broadcast',event,payload})}
@@ -2166,7 +2255,11 @@ function approach(a,x,z,speed,stop=.38){
 // periodic main-thread spikes, especially while a waiter carried an order.
 function servicePass(x,z,a,actors=people()){
  if(!pass(x,z))return false;
- for(const f of pieces){const r=f.table?.79:.46;if(!f.down&&(x-f.x)**2+(z-f.z)**2<r*r)return false}
+ for(const f of pieces){
+  const c=f.down&&a.furnitureTask&&a.furnitureTask.f!==f?furnitureCenter(f):f;
+  const r=f.down?(f.table?.72:.53):(f.table?.79:.46);
+  if((!f.down||c!==f)&&(x-c.x)**2+(z-c.z)**2<r*r)return false
+ }
  for(const o of actors)if(o!==a&&!o.hard&&(x-o.x)**2+(z-o.z)**2<.44*.44)return false;
  return true
 }
@@ -2189,7 +2282,10 @@ function serviceRoute(a,x,z){
    for(let ix=x1;ix<=x2;ix++){const dx=x0+ix*step-x;if(dx*dx+dz2<r*r)open[iz*nx+ix]=0}
   }
  };
- for(const f of pieces)if(!f.down)stamp(f.x,f.z,f.table?.79:.46);
+ for(const f of pieces){
+  if(!f.down)stamp(f.x,f.z,f.table?.79:.46);
+  else if(a.furnitureTask&&a.furnitureTask.f!==f){const c=furnitureCenter(f);stamp(c.x,c.z,f.table?.72:.53)}
+ }
  for(const o of people())if(o!==a&&!o.hard)stamp(o.x,o.z,.44);
  let start=-1,goal=-1,ds=Infinity,dg=Infinity;
  for(let i=0;i<N;i++){
@@ -2223,7 +2319,7 @@ function serviceWalk(a,x,z,speed=.95,stop=.29){
   if(nav.path.length){let found=false;
    for(let j=nav.path.length-1;j>=0;j--){const [px,pz]=nav.path[j];if(Math.hypot(px-a.x,pz-a.z)>.11&&clear(px,pz)){tx=px;tz=pz;found=true;break}}
    if(!found){const p=nav.path.find(([px,pz])=>Math.hypot(px-a.x,pz-a.z)>.13);if(p)[tx,tz]=p}
-  }else {return approach(a,x,z,Math.min(speed,.72),stop)}
+  }else {if(a.furnitureTask){a.wishX=a.wishZ=0;return false}return approach(a,x,z,Math.min(speed,.72),stop)}
  }
  const heading=Math.atan2(tx-a.x,tz-a.z),v=Math.min(speed,Math.max(.30,d*1.6));
  a.yaw=heading;a.wishX=Math.sin(heading)*v;a.wishZ=Math.cos(heading)*v;return false
@@ -2455,51 +2551,81 @@ function messTask(a){
 // host calls this task. No occupied piece or live player's grip is overridden.
 function furnitureBusy(f,a){
  if(!f.rb||!f.root.isEnabled()||f.pulledBy&&f.pulledBy!==a)return true;
- return people().some(o=>o!==a&&(o.seat===f||o.grip?.target===f||dist(o.x,o.z,f)<.78&&Math.hypot(o.vx||0,o.vz||0)>.35||
+ return people().some(o=>o!==a&&(o.seat===f||o.grip?.target===f||!o.id.startsWith('npc')&&dist(o.x,o.z,f)<.78&&Math.hypot(o.vx||0,o.vz||0)>.35||
   f.table&&o.seat&&Math.hypot(o.seat.x-f.x,o.seat.z-f.z)<1.35));
 }
 function furnitureDisplaced(f){
  return f.down||Math.hypot(f.x-f.home.x,f.z-f.home.z)>(f.table?.79:.56);
 }
-function cancelFurnitureTask(a,retry=9){
- if(!a.furnitureTask)return;
- if(a.grip?.target===a.furnitureTask.f)letGo(a);
+function cancelFurnitureTask(a,retry=8){
+ const task=a.furnitureTask;if(!task)return;
+ if(a.grip?.target===task.f)letGo(a);
  a.furnitureTask=null;a.wishX=a.wishZ=0;a.servicePath=null;a.serviceReach=null;
- a.furnitureRetry=elapsed+retry;
- if(retry>=18)reactVoice(a,'irritation',.31)
+ a.furnitureRetry=elapsed+.7;
+ if(furnitureDisplaced(task.f))task.f.tidyRetry=elapsed+retry;
+ if(retry>=16)reactVoice(a,'irritation',.31)
 }
 function furnitureHands(a,yaw){
  const f=a.grip.target,offset=a.grip.offset,right=pointOf(f,offset);
  const side=V(Math.cos(yaw),0,-Math.sin(yaw)),left=right.subtract(side.scale(f.table?.34:.26));
  return {right:armAngles(a,1,right,yaw),left:armAngles(a,0,left,yaw)}
 }
-// Apply gentle continuous correction at the existing physics rate rather than
-// abrupt heavy bursts at NPC-thinking rate. Physics contacts remain enabled.
+function furnitureFloor(f){return f.z<.2?.07:.13}
+function furnitureCenter(f){const c=f.tidyCenter||V(0,f.table?.52:.51,0);return pointOf(f,c)}
+function handleEdge(a,f){
+ const legal=f.table?[V(.52,.76,0),V(-.52,.76,0),V(0,.76,.52),V(0,.76,-.52),V(0,.12,0)]:[V(-.20,.98,-.235),V(.20,.98,-.235),V(-.20,.53,.19),V(.20,.53,.19),V(0,.50,-.22)];
+ const hand=a.root.position.add(V(0,.98,0));
+ legal.sort((v,w)=>B.Vector3.DistanceSquared(pointOf(f,v),hand)-B.Vector3.DistanceSquared(pointOf(f,w),hand));
+ return legal[0]
+}
+// Guided two-handed handling in three stages: stand the piece up, move it,
+// then put it down and check its balance. Every correction goes through
+// its existing dynamic body, so collisions and interruptions still matter.
 function furnitureAssist(a,dt){
  const task=a.furnitureTask,f=task?.f;
- if(!f?.rb||a.hard||a.pulledBy||f.pulledBy&&f.pulledBy!==a||dist(a.x,a.z,f)>1.42)return;
- const p=f.root.position,q=f.root.rotationQuaternion,up=V(0,1,0).applyRotationQuaternion(q),velocity=f.rb.getLinearVelocity(),angular=f.rb.getAngularVelocity();
- const tilt=B.Vector3.Cross(up,V(0,1,0));
- if(task.settle){
-  if(!f.table){const y=q.toEulerAngles().y,delta=(f.ang||0)-y;tilt.y=.22*Math.atan2(Math.sin(delta),Math.cos(delta))}
-  f.rb.applyAngularImpulse(tilt.scale(f.mass*.34).subtract(angular.scale(f.mass*.16)).scale(dt*7.0));return
- }
+ if(!f?.rb||a.hard||a.pulledBy||f.pulledBy&&f.pulledBy!==a||dist(a.x,a.z,furnitureCenter(f))>1.46)return;
  if(a.grip?.target!==f)return;
- if(up.y<.97||!f.table){
-  if(up.y>.83&&!f.table){const delta=(f.ang||0)-q.toEulerAngles().y;tilt.y=.25*Math.atan2(Math.sin(delta),Math.cos(delta))}
-  if(tilt.lengthSquared()<.0001&&up.y<0)tilt.set(Math.cos(a.yaw),0,-Math.sin(a.yaw));
-  const spin=tilt.scale(f.mass*.58).subtract(angular.scale(f.mass*.17));
-  if(spin.length()>f.mass*.67)spin.normalize().scaleInPlace(f.mass*.67);
-  f.rb.applyAngularImpulse(spin.scale(dt*8.2));
-  if(up.y<.85&&velocity.y<.40)f.rb.applyImpulse(V(0,f.mass*.83*dt*8.2,0),p.add(up.scale(f.table?.39:.40)));
+ if(furnitureBusy(f,a))return;
+ const q=f.root.rotationQuaternion,p=f.root.position,up=V(0,1,0).applyRotationQuaternion(q),v=f.rb.getLinearVelocity();
+ const floor=furnitureFloor(f),center=furnitureCenter(f),centerOffset=center.subtract(p),centerGoal=task.phase==='right'?floor+(f.table?.77:.69):floor+centerOffset.y+(task.phase==='move'?.095:.008);
+ // Lift enough to free trapped legs. A bounded controller (not transform
+ // writes) uses the same rotational steering as the physical characters.
+ const rot=task.phase==='right'||task.phase==='settle'||Math.hypot(f.x-f.home.x,f.z-f.home.z)<.40?f.homeRotation:Q.RotationYawPitchRoll(q.toEulerAngles().y,0,0);
+ steer(f.rb,q,rot,task.phase==='settle'?.13:.22,task.phase==='right'?3.2:2.45);
+ const ySpeed=clamp((centerGoal-center.y)*5,-.65,.85);
+ const gravity=task.phase==='settle'?Math.max(0,9.81*(1-(elapsed-task.lowerStart)/1.0)):9.81;
+ const fy=clamp(gravity+(ySpeed-v.y)*8,-6,18);
+ let vx=0,vz=0;
+ if(task.phase==='move'&&task.moveGoal){
+  const dx=task.moveGoal[0]-p.x,dz=task.moveGoal[1]-p.z,d=Math.hypot(dx,dz);
+  if(d>.035){const speed=Math.min(.62,d*2.7);vx=dx/d*speed;vz=dz/d*speed}
+  // Slow down if his hands cannot follow the load.
+  if(dist(a.x,a.z,f)>1.18)vx=vz=0
  }
- const dx=f.home.x-p.x,dz=f.home.z-p.z,remaining=Math.hypot(dx,dz);
- if(up.y>.91&&remaining>.20){
-  const dir=V(dx/remaining,0,dz/remaining),v=V(velocity.x,0,velocity.z);
-  const push=dir.scale(Math.min(.74,remaining*1.7)).subtract(v).scale(f.mass*1.65);
-  if(push.length()>f.mass*1.24)push.normalize().scaleInPlace(f.mass*1.24);
-  f.rb.applyImpulse(push.scale(dt*8.6),p.add(up.scale(f.table?.40:.42)))
+ const horizontal=task.phase==='settle'?8:6.5;
+ f.rb.applyImpulse(V(clamp((vx-v.x)*horizontal,-5,5),fy,clamp((vz-v.z)*horizontal,-5,5)).scale(f.mass*dt),center)
+}
+function furnitureStance(a,f,task){
+ const p=furnitureCenter(f),base=Math.atan2(a.x-p.x,a.z-p.z);
+ const homeAngle=Math.atan2(f.home.x-p.x,f.home.z-p.z),radius=f.table?.90:.66;
+ // A stable accessible stance; do not reselect every AI tick.
+ const angles=[base,base+.65,base-.65,base+1.3,base-1.3,homeAngle,homeAngle+1.6,homeAngle-1.6,base+Math.PI];
+ for(let n=0;n<angles.length;n++){
+  const ang=angles[(n+(task.attempt||0))%angles.length],x=p.x+Math.sin(ang)*radius,z=p.z+Math.cos(ang)*radius;
+  if(servicePass(x,z,a)&&!pieces.some(o=>o!==f&&o.down&&dist(x,z,furnitureCenter(o))<(o.table?.60:.39)))return [x,z]
  }
+ return null
+}
+function furnitureHomeClear(f,x,z,allowEscape=false){
+ if(!pass(x,z))return false;
+ for(const o of pieces){
+  if(o===f||!o.root.isEnabled())continue;
+  const c=o.down?furnitureCenter(o):o;
+  const radius=(f.table?.54:.26)+(o.table?.54:.26)+(o.down?.14:0);
+  const d=Math.hypot(x-c.x,z-c.z);
+  if(d<radius&&!(allowEscape&&d>Math.hypot(f.x-c.x,f.z-c.z)+.035))return false
+ }
+ return true
 }
 function waiterFurnitureTask(a){
  if(!a.waiter||a.hard||a.pulledBy||a.seat){cancelFurnitureTask(a);return false}
@@ -2509,86 +2635,115 @@ function waiterFurnitureTask(a){
  }
  if(!task){
   if(elapsed<(a.furnitureRetry||0)||a.hold)return false;
-  // Leave active disturbances alone. Do not chase furniture mid-collision.
-  a.furnitureRetry=elapsed+2.2+(Math.sin(elapsed*.5)+1)*.6;
-  const f=pieces.filter(f=>dist(a.x,a.z,f)<5.4&&!furnitureBusy(f,a)&&furnitureDisplaced(f)&&
-   f.rb.getLinearVelocity().lengthSquared()<.15&&f.rb.getAngularVelocity().lengthSquared()<.4)
-   .sort((f,g)=>(dist(a.x,a.z,f)+(f.down?0:.8))-(dist(a.x,a.z,g)+(g.down?0:.8)))[0];
+  a.furnitureRetry=elapsed+1.4;
+  // Right the fallen pieces before relocating upright furniture; a table
+  // cannot be returned through other pieces still lying on the floor.
+  const f=pieces.filter(f=>!furnitureBusy(f,a)&&furnitureDisplaced(f)&&elapsed>=(f.tidyRetry||0)&&
+   f.rb.getLinearVelocity().lengthSquared()<.25&&f.rb.getAngularVelocity().lengthSquared()<.6)
+   .sort((f,g)=>dist(a.x,a.z,f)+(f.down?-2.4:0)-(dist(a.x,a.z,g)+(g.down?-2.4:0)))[0];
   if(!f)return false;
-  task=a.furnitureTask={f,deadline:elapsed+28,grasped:false,progressAt:elapsed,metric:Infinity,regrips:0};
+  task=a.furnitureTask={f,phase:'approach',deadline:elapsed+38,progressAt:elapsed,metric:Infinity,attempt:0};
  }
  const f=task.f,p=f.root.position,q=f.root.rotationQuaternion;
  a.mind&&(a.mind.mode='tidyFurniture');
  const dx=f.home.x-p.x,dz=f.home.z-p.z,remaining=Math.hypot(dx,dz);
- const up=V(0,1,0).applyRotationQuaternion(q),velocity=f.rb.getLinearVelocity();
- if(task.grasped&&elapsed-task.progressAt>4.2){
-  const metric=remaining+(1-up.y)*1.7;
-  if(task.metric<Infinity&&metric>task.metric-.12){cancelFurnitureTask(a,18);return false}
-  task.metric=metric;task.progressAt=elapsed;
- }
- if(up.y>.88&&remaining<(f.table?.36:.31)&&!task.settle){
-  task.settle=elapsed+2.0;letGo(a)
- }
- if(task.settle){
-  // Release the pulling hand and guide the piece upright as it settles.
-  // The waiter must remain beside it; never stabilize furniture remotely.
-  if(dist(a.x,a.z,f)>1.10||elapsed>=task.settle){cancelFurnitureTask(a);return false}
-  a.yaw=Math.atan2(p.x-a.x,p.z-a.z);
-  const gap=dist(a.x,a.z,f);
-  // Make room for the feet of the furniture to settle rather than wedging
-  // it between the waiter's legs and its original neighbours.
-  const back=gap<(f.table?.86:.68)?.34:0;
-  a.wishX=-Math.sin(a.yaw)*back;a.wishZ=-Math.cos(a.yaw)*back;
-  a.serviceReach=back?null:pointOf(f,anchor(a,f));
+ const up=V(0,1,0).applyRotationQuaternion(q);
+ if(task.phase==='approach'){
+  if(!task.stance||Math.hypot(p.x-task.ox,p.z-task.oz)>.33||elapsed-task.progressAt>4.5){
+   if(task.stance){task.attempt++;a.servicePath=null}
+   if(task.attempt>5){cancelFurnitureTask(a,16);return false}
+   task.stance=furnitureStance(a,f,task);task.ox=p.x;task.oz=p.z;task.progressAt=elapsed
+  }
+  if(!task.stance){cancelFurnitureTask(a);return false}
+  const center=furnitureCenter(f),edge=handleEdge(a,f),hand=pointOf(f,edge),gap=dist(a.x,a.z,center);
+  const close=gap<(f.table?1.12:.93)&&dist(a.x,a.z,hand)<.95;
+  if(!close&&!serviceWalk(a,...task.stance,.90,.19))return true;
+  a.yaw=Math.atan2(p.x-a.x,p.z-a.z);a.wishX=a.wishZ=0;
+  catchObject(a,f,edge);
+  if(a.grip?.target===f){
+   task.phase=up.y<.94?'right':'move';task.progressAt=elapsed;task.metric=Infinity;a.servicePath=null;
+   task.side=Math.atan2(a.x-p.x,a.z-p.z)
+  }
   return true
  }
- // Stand on the home-facing side where possible, then visibly grip and
- // walk backwards toward the desired position. Use existing route planning.
- if(a.grip?.target!==f){
-  if(a.grip){cancelFurnitureTask(a);return false}
-  if(task.grasped){task.grasped=false;a.servicePath=null;if(++task.regrips>2){cancelFurnitureTask(a,18);return false}}
-  const angle=remaining>.25?Math.atan2(dx,dz):Math.atan2(a.x-p.x,a.z-p.z);
-  const radius=f.table?.86:.67;
-  let goal;
-  for(const offset of [0,.7,-.7,1.4,-1.4,Math.PI]){
-   const x=p.x+Math.sin(angle+offset)*radius,z=p.z+Math.cos(angle+offset)*radius;
-   if(servicePass(x,z,a)){goal=[x,z];break}
+ if(task.phase!=='settle'&&a.grip?.target!==f){
+  task.phase='approach';task.stance=null;task.progressAt=elapsed;return true
+ }
+ a.yaw=Math.atan2(p.x-a.x,p.z-a.z);
+ if(task.phase==='right'){
+  a.wishX=a.wishZ=0;
+  if(up.y>.965&&Math.abs(f.rb.getAngularVelocity().length())<1.2){task.phase='move';task.progressAt=elapsed;task.metric=Infinity;a.grip.offset=handleEdge(a,f)}
+  else if(elapsed-task.progressAt>5){cancelFurnitureTask(a,12);return false}
+  return true
+ }
+ if(task.phase==='move'){
+  if(up.y<.79){task.phase='right';task.progressAt=elapsed;return true}
+  // If a neighbouring fallen object occupies the home, lower this one
+  // upright where it stands. Address the obstruction before retrying.
+  const blocked=!furnitureHomeClear(f,f.home.x,f.home.z);
+  // Prefer a nearby temporary parking location when the original place
+  // is unavailable. Never settle while overlapping another piece.
+  if(blocked&&!task.park){
+   const candidates=[];
+   for(const radius of [.48,.83,1.18])for(let k=0;k<10;k++){
+    const angle=k*Math.PI/5,x=p.x+Math.sin(angle)*radius,z=p.z+Math.cos(angle)*radius;
+    if(furnitureHomeClear(f,x,z)&&people().every(o=>o===a||dist(x,z,o)>(f.table?.85:.52)))candidates.push([x,z,Math.hypot(x-f.home.x,z-f.home.z)+radius*.45])
+   }
+   candidates.sort((a,b)=>a[2]-b[2]);task.park=candidates[0]||[p.x,p.z,0]
   }
-  if(!goal){cancelFurnitureTask(a);return false}
-  const gap=Math.hypot(a.x-p.x,a.z-p.z);
-  if(gap>(f.table?1.04:.93)&&!serviceWalk(a,...goal,.95,.30))return true;
-  a.yaw=Math.atan2(p.x-a.x,p.z-a.z);a.wishX=a.wishZ=0;
-  catchObject(a,f);
-  if(a.grip?.target===f){
-   task.grasped=true;a.servicePath=null;task.metric=remaining+(1-up.y)*1.7;task.progressAt=elapsed;
-   // Tipped furniture has a different accessible edge. Grasp a point on
-   // the highest reachable part, avoiding an invisible elevated hand.
-   if(up.y<.76){
-    const options=f.table?[V(.52,.76,0),V(-.52,.76,0),V(0,.76,.52),V(0,.76,-.52)]:[V(-.20,.98,-.235),V(.20,.98,-.235),V(-.20,.53,.19),V(.20,.53,.19)];
-    const hand=a.root.position.add(V(0,.95,0));
-    options.sort((v,w)=>B.Vector3.DistanceSquared(pointOf(f,v),hand)-B.Vector3.DistanceSquared(pointOf(f,w),hand));
-    a.grip.offset=options[0]
+  if(!blocked)task.park=null;
+  const gx=task.park?.[0]??f.home.x,gz=task.park?.[1]??f.home.z,travel=Math.hypot(gx-p.x,gz-p.z);
+  if(travel<.20){
+   task.phase='settle';task.lowerStart=elapsed;task.settle=elapsed+2.8;task.moveGoal=null;return true
+  }
+  if(elapsed-task.progressAt>3.5){
+   if(travel>task.metric-.10){task.phase='settle';task.lowerStart=elapsed;task.settle=elapsed+2.8;task.moveGoal=null;return true}
+   task.metric=travel;task.progressAt=elapsed
+  }
+  // Small local detours around neighbouring pieces, instead of pushing
+  // straight through them. Keep the waiter on the outside of the load.
+  const angle=Math.atan2(gx-p.x,gz-p.z),step=Math.min(.44,travel);
+  task.moveGoal=null;
+  for(const off of [0,.55,-.55,1.1,-1.1,1.57,-1.57]){
+   const x=p.x+Math.sin(angle+off)*step,z=p.z+Math.cos(angle+off)*step;
+   if(furnitureHomeClear(f,x,z,true)){task.moveGoal=[x,z];break}
+  }
+  if(!task.moveGoal){a.wishX=a.wishZ=0;return true}
+  const base=task.side,radius=f.table?.91:.73;
+  const next=task.moveGoal;
+  let choice=null;
+  // Walk beside the object, not in its intended path. A small delay gives
+  // the waiter space before moving the object into his own feet.
+  const ux=next[0]-p.x,uz=next[1]-p.z;
+  for(const off of [0,.65,-.65,1.3,-1.3,Math.PI]){
+   const heading=base+off,x=p.x+Math.sin(heading)*radius,z=p.z+Math.cos(heading)*radius;
+   const xx=x+ux,zz=z+uz;
+   if(servicePass(xx,zz,a)&&servicePass(x,z,a)&&Math.hypot(x-next[0],z-next[1])>(f.table?.69:.45)){
+    choice=[xx,zz,heading];break
    }
   }
+  if(choice){
+   const ax=choice[0]-a.x,az=choice[1]-a.z,d=Math.hypot(ax,az);
+   task.side=choice[2];
+   if(d>.12){const speed=Math.min(1.2,d*2.8);a.wishX=ax/d*speed;a.wishZ=az/d*speed}
+   else a.wishX=a.wishZ=0;
+   if(Math.hypot(a.x-next[0],a.z-next[1])<(f.table?.76:.54))task.moveGoal=null
+  }else {task.moveGoal=null;a.wishX=a.wishZ=0}
   return true
  }
- // A controlled righting effort uses bounded rigid-body lifting and
- // stabilizing impulses while the waiter holds the edge. Contact and friction remain active.
- // No transform writes, body recreation, or disabling collisions.
- a.wishX=a.wishZ=0;
- if(up.y>.91&&remaining>.20){
-  // Don't drag furniture through customers; if someone blocks its way,
-  // leave it alone and allow a later retry.
-  const dir=V(dx/remaining,0,dz/remaining),step=p.add(dir.scale(Math.min(.48,remaining)));
-  if(people().some(o=>o!==a&&Math.hypot(o.x-step.x,o.z-step.z)<(f.table?.81:.59))||
-     !pass(step.x,step.z)){cancelFurnitureTask(a);return false}
-  const goalX=step.x+dir.x*(f.table?.83:.65),goalZ=step.z+dir.z*(f.table?.83:.65);
-  if(pass(goalX,goalZ)){
-   const ax=goalX-a.x,az=goalZ-a.z,d=Math.hypot(ax,az);
-   if(d>.20){a.wishX=ax/d*.70;a.wishZ=az/d*.70}
+ if(task.phase==='settle'){
+  if(dist(a.x,a.z,f)>1.6||elapsed>=task.settle){cancelFurnitureTask(a,remaining<.40?2:6);return false}
+  if(elapsed-task.lowerStart<1.25){
+   const back=dist(a.x,a.z,f)<(f.table?.98:.76)?.22:0;
+   a.wishX=-Math.sin(a.yaw)*back;a.wishZ=-Math.cos(a.yaw)*back;return true
   }
+  if(a.grip?.target===f)letGo(a);
+  const gap=dist(a.x,a.z,f),back=gap<(f.table?.95:.80)?.52:0;
+  a.wishX=-Math.sin(a.yaw)*back;a.wishZ=-Math.cos(a.yaw)*back;
+  a.serviceReach=back?null:pointOf(f,handleEdge(a,f));
+  return true
  }
- return true
+ return false
 }
 function think(a,i){
  const mind=a.mind??={next:0,until:elapsed+9+i*7,route:0,seen:new Map(),mode:'rest'}
@@ -2613,7 +2768,8 @@ function think(a,i){
   if(o===a)continue
   const dx=a.x-o.x,dz=a.z-o.z,d=Math.hypot(dx,dz)
   if(d<1.95&&d>.15&&(dx*o.vx+dz*o.vz)/d>1.22)danger=o
-  if(d<4.3&&(o.hard||o.pulledBy))incident=o
+  if(d<4.3&&(o.hard||o.pulledBy)&&!mind.seen.has(o)){mind.seen.set(o,true);incident=o}
+  if(!o.hard&&!o.pulledBy)mind.seen.delete(o)
  }
  for(const f of pieces){
   if(f.down&&f!==a.furnitureTask?.f&&!mind.seen.has(f)&&dist(a.x,a.z,f)<4){mind.seen.set(f,true);incident=f}
@@ -2626,6 +2782,7 @@ function think(a,i){
   approach(a,a.x+side*1.4,a.z+(a.z>danger.z?.7:-.7),1.48)
   return
  }
+ if(a.waiter&&a.furnitureTask)incident=null
  if(incident&&mind.reactAfter!==undefined&&elapsed<mind.reactAfter)incident=null
  if(incident){
   if(a.waiter){cancelCleaning(a);cancelFurnitureTask(a)}a.serviceReach=null;mind.look=incident;mind.until=elapsed+(a.waiter?2.9:1.65);mind.reactAfter=elapsed+5
@@ -2634,16 +2791,21 @@ function think(a,i){
  }
  if(mind.mode==='inspect'&&elapsed<mind.until){
   const f=mind.look
-  if(a.waiter)approach(a,f.x,f.z,1.14,1.23)
+  if(a.waiter){a.yaw=Math.atan2(f.x-a.x,f.z-a.z);if(!f.parts)mind.until=Math.min(mind.until,elapsed+.20)}
   else if(!a.seat)a.yaw=Math.atan2(f.x-a.x,f.z-a.z)
   return
  }
  if(mind.mode==='inspect'&&a.seat){mind.mode='rest';mind.until=elapsed+5}
  if(a.waiter){
-  if(service||(stockFor(1)||stockFor(2))&&people().some(c=>c!==a&&!c.id.startsWith('npc')&&c.seat&&!c.hard&&tableOfChair(c.seat)&&(servedAt.get(c.id)||0)<=elapsed)){cancelCleaning(a);cancelFurnitureTask(a);if(serveCustomer(a))return}
+  const waiting=people().filter(c=>c!==a&&!c.id.startsWith('npc')&&c.seat&&!c.hard&&tableOfChair(c.seat)&&(servedAt.get(c.id)||0)<=elapsed);
+  for(const c of people())if(!waiting.includes(c))waitingSince.delete(c.id);
+  for(const c of waiting)if(!waitingSince.has(c.id))waitingSince.set(c.id,elapsed);
+  // Finish a short lowering action before serving a newly seated customer.
+  if(service||(stockFor(1)||stockFor(2))&&waiting.some(c=>elapsed-waitingSince.get(c.id)>2.2)&&a.furnitureTask?.phase!=='settle'){cancelCleaning(a);cancelFurnitureTask(a);if(serveCustomer(a))return}
   if(a.furnitureTask&&waiterFurnitureTask(a))return
-  if(messTask(a))return
+  if(cleanJob&&messTask(a))return
   if(waiterFurnitureTask(a))return
+  if(messTask(a))return
   mind.arriveBy??=elapsed+10
   if(a.hold){
    mind.mode='return';
@@ -2741,7 +2903,7 @@ function tickWorld(dt,now){
 
 function reset(){espressoStream.setEnabled(false);$('serviceActions').hidden=true;cancelInput();clearSelection();focus=null;lastView=0;moveId=null;joy={x:0,y:0};fingers.clear();angle=camYaw=0;elevation=pitch=.27;resetRoom();spawned=false;remote.forEach(a=>a.root.dispose());remote.clear();start=0;forceFullFrame=false;lastNet=0;lastState=0}
 function begin(code=PUBLIC_CAFE){if(!ready||playing)return;players=[];updateOnlineCount();host='';room=code;id=crypto.randomUUID();reset();let style=parseInt(id.slice(0,3),16)%9;local.root.dispose();Object.assign(local,actor(id,style,...spawn[0]));local.root.setEnabled(true);camYaw=0;playing=true;$('menu').hidden=true;$('hud').hidden=false;cafeAudio?.start();connect();updateOnlineCount()}
-function back(){cafeAudio?.stop();playing=false;online=false;const old=channel;channel=null;if(old&&client)client.removeChannel(old);reset();local.root.setEnabled(false);$('hud').hidden=true;$('menu').hidden=false;$('status').textContent='';joy={x:0,y:0};keys={}}
+function back(){cafeAudio?.stop();playing=false;online=false;const old=channel;channel=null;if(old&&client)client.removeChannel(old);reset();local.root.setEnabled(false);local.shade.setEnabled(false);$('hud').hidden=true;$('menu').hidden=false;$('status').textContent='';joy={x:0,y:0};keys={}}
 function fail(msg){back();$('status').textContent=msg}
 function connect(){if(!window.supabase||!window.LC_CONFIG){fail('The café is temporarily unavailable. Please try again.');return}client=window.supabase.createClient(LC_CONFIG.url,LC_CONFIG.key,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false},realtime:{params:{eventsPerSecond:12}}});
 channel=client.channel(CHANNEL_PREFIX+room,{config:{broadcast:{self:false},presence:{key:id}}});

@@ -37,5 +37,21 @@ const game=require('./harness.cjs'),assert=require('node:assert/strict'),fs=requ
  assert(run("screens.get('west block').alpha<.1&&screens.get('left').alpha<.1&&screens.get('right').alpha===1"));
  run("camera.position.set(-3,2.5,3.7);fadeScreens(V(-4,1.0,3.7),1)");
  assert(run("screens.get('west block').alpha===1&&screens.get('left').alpha===1"));
+ // The avatar can nearly touch a wall while the camera is on the same
+ // side. No endpoint padding, nearby decorations, or tangent ray may
+ // remove that wall from the view.
+ for(const [group,eye,target] of [
+  ['right',[.05,2.4,3.1],[4.75,1.0,3.1]],
+  ['left',[-.05,2.4,3.1],[-4.75,1.0,3.1]],
+  ['rear',[0,2.3,2.45],[0,1,7.17]],
+  ['front',[2,2.2,4.98],[2,1,.20]]
+ ]){
+  run(`camera.position.set(${eye});fadeScreens(V(${target}),1)`);
+  assert.equal(run(`screens.get('${group}').alpha`),1,group+' is ahead, not between camera and actor');
+ }
+ run('camera.position.set(7,2.3,3.1);fadeScreens(V(4.71,1,3.1),1)');
+ assert(run("screens.get('right').alpha<.1"),'same nearby wall does fade from opposite side');
+ run('camera.position.set(.05,2.4,3.1);fadeScreens(V(4.71,1,3.1),1)');
+ assert.equal(run("screens.get('right').alpha"),1,'right wall returns once camera crosses behind actor');
  console.log('PASS fixed wider orbit, direct visible tap selection, reach/occlusion validation, complete architectural groups and restoration');
 })().catch(e=>{console.error(e);process.exit(1)})
