@@ -1,0 +1,1 @@
+window.LC_CONFIG = {url:"https://tiohseyhyuvczlslvnzj.supabase.co",key:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRpb2hzZXloeXV2Y3psc2x2bnpqIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU0NzI2NzUsImV4cCI6MjExMTA0ODY3NX0.boXUHFDVIX4_1bQgpEDXljDZZ_0x2awq8a7aO-SqXDM"};
