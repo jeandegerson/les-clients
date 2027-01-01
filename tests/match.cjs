@@ -7,4 +7,15 @@ for(let j=0;j<24;j++){h.tick();g.tick();await new Promise(r=>setTimeout(r,100))}
 console.log('host and guest',h.d.tables[3].x,g.d.tables[3].x)
 assert.ok(Math.abs(h.d.tables[3].x+2.9)>.12)
 assert.ok(Math.abs(h.d.tables[3].x-g.d.tables[3].x)<.35)
+h.go("(()=>{const target=[...remote.values()][0];releaseBody(local);releaseBody(target);local.x=target.x=-.9;local.z=-4.2;target.z=-2.45;keys.KeyW=true;camYaw=0})()")
+let hostFall=false,guestFall=false
+for(let i=0;i<87;i++){
+ if(i===22)h.go('keys.KeyW=false')
+ h.tick();g.tick()
+ hostFall||=!![...h.d.remote.values()][0].hard
+ guestFall||=!!g.d.local.hard
+ await new Promise(r=>setTimeout(r,65))
+}
+console.log('remote fall and recovery',hostFall,guestFall,g.d.local.hard)
+assert.ok(hostFall&&guestFall&&!g.d.local.hard)
 a.element('leave').onclick();b.element('leave').onclick();console.log('PASS two real game clients entered the same match and replicated avatars');process.exit(0)})().catch(e=>{console.error(e);process.exit(1)});

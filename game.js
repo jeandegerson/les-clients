@@ -93,7 +93,7 @@ for(let p of [...props,...tables])combine(p.root)
 for(let c of chairs){let woven=c.root.getChildMeshes().filter(o=>o.material===mats.weave);for(let a of woven)a.setParent(null);combine(c.root);for(let a of woven)a.setParent(c.root)}
 mat('pants','#4e4d48');mat('hair','#33251c');mat('shoe','#302a24');
 function combine(node){let list=node.getChildMeshes(true);if(list.length<2)return;for(let a of list){let col=a.material.diffuseColor,n=a.getTotalVertices(),colors=new Float32Array(n*4);for(let i=0;i<n;i++){colors[i*4]=col.r;colors[i*4+1]=col.g;colors[i*4+2]=col.b;colors[i*4+3]=1}a.setVerticesData(B.VertexBuffer.ColorKind,colors);a.computeWorldMatrix(true)}let combined=B.Mesh.MergeMeshes(list,true,true,undefined,false,false);if(combined){combined.material=mats.vertex;combined.isPickable=false;combined.setParent(node)}}
-function actor(id,style,x,z,waiter=false){let a={id,style,x,z,yaw:0,vx:0,vz:0,walk:0,pose:'stand',hold:null,waiter,tx:x,tz:z,tYaw:0};let root=new B.TransformNode('person',scene);a.root=root;let body=new B.TransformNode('body',scene);body.parent=root;a.body=body;a.shade=shadow(0,0,.71,.42,root);let coat=waiter?'metal':'coat'+(style%cloth.length),sk='skin'+(style%skin.length);cyl('torso',0,1.17,0,.43,.58,.28,coat,body);box('shirt',0,1.24,.137,.125,.45,.028,'white',body);sph('neck',0,1.51,0,.13,.14,.13,sk,body);sph('head',0,1.68,0,.27,.34,.27,sk,body);sph('hair',0,1.79,.022,.29,.16,.28,'hair',body);for(let i of [-1,1]){box('eye',i*.055,1.70,.13,.033,.024,.015,'hair',body)}sph('nose',0,1.65,.14,.055,.065,.065,sk,body);for(let i of [-1,1]){sph('ear',i*.134,1.66,0,.048,.077,.046,sk,body);box('brow',i*.055,1.728,.128,.059,.012,.022,'hair',body)}
+function actor(id,style,x,z,waiter=false){let a={id,style,x,z,jx:0,jz:0,inX:0,inZ:0,lastShock:-1,noSit:0,stagger:0,yaw:0,vx:0,vz:0,walk:0,pose:'stand',hold:null,waiter,tx:x,tz:z,tYaw:0};let root=new B.TransformNode('person',scene);a.root=root;let body=new B.TransformNode('body',scene);body.parent=root;a.body=body;a.shade=shadow(0,0,.71,.42,root);let coat=waiter?'metal':'coat'+(style%cloth.length),sk='skin'+(style%skin.length);cyl('torso',0,1.17,0,.43,.58,.28,coat,body);box('shirt',0,1.24,.137,.125,.45,.028,'white',body);sph('neck',0,1.51,0,.13,.14,.13,sk,body);sph('head',0,1.68,0,.27,.34,.27,sk,body);sph('hair',0,1.79,.022,.29,.16,.28,'hair',body);for(let i of [-1,1]){box('eye',i*.055,1.70,.13,.033,.024,.015,'hair',body)}sph('nose',0,1.65,.14,.055,.065,.065,sk,body);for(let i of [-1,1]){sph('ear',i*.134,1.66,0,.048,.077,.046,sk,body);box('brow',i*.055,1.728,.128,.059,.012,.022,'hair',body)}
 sph('hair back',0,1.715,-.08,.285,.225,.164,'hair',body)
 for(let i of [-1,1])sph('shoulder',i*.187,1.386,0,.233,.18,.25,coat,body);for(let j=0;j<8;j++)sph('locks',.099*Math.sin(j*.785),1.789+.02*Math.sin(j*3),.105*Math.cos(j*.785),.126,.105,.115,'hair',body)
 if(style%3===1&&!waiter){box('strap',.173,1.22,-.101,.035,.59,.052,'cream',body);box('tote',.216,.94,-.126,.146,.345,.234,'cream',body)}
@@ -103,7 +103,7 @@ const spawn=[[-.9,-4.2],[.9,-4.1],[-.9,1.0],[.9,1.0]];
 const local=actor('local',1,...spawn[0]);local.root.setEnabled(false);
 let spots=[[-3.8,2], [3.8,2.2],[-3.8,5.1],[3.8,-2.75],[1.2,5.0]];
 for(let i=0;i<5;i++){let a=actor('npc'+i,[2,4,7,6,0][i],...spots[i],i===4);a.phase=i*1.3;a.pose=i<4?'sit':'stand';a.yaw=i===1||i===3?-Math.PI/2:Math.PI/2;npcs.push(a)}
-function pose(a,dt){if(!playing)a.root.position.set(a.x,a.z<.2?.074:.136,a.z);a.body.position.y=a.pose==='sit'?-.31:.012*Math.abs(Math.sin(a.walk))*Math.min(1,Math.hypot(a.vx,a.vz));a.body.rotation.y=a.yaw-(a.root.rotationQuaternion?.toEulerAngles().y||0);let w=Math.min(1,Math.hypot(a.vx,a.vz)/1.6);a.walk+=dt*(4+w*6);const s=Math.sin(a.walk)*w;a.body.rotation.z=s*.045+(a.hold?.06:0);a.body.rotation.x=w*.045;a.legs[0].rotation.x=a.pose==='sit'?-1.24:s*.62;a.legs[1].rotation.x=a.pose==='sit'?-1.24:-s*.62;a.shins.forEach((k,i)=>k.rotation.x=a.pose==='sit'?1.24:Math.max(0,s*(i?1:-1))*.55);a.arms[0].rotation.x=a.pose==='sit'?-.68:-s*.55;a.arms[1].rotation.x=a.hold?-1.08:a.pose==='sit'?-.68:s*.55;a.arms[0].rotation.z=0;a.arms[1].rotation.z=a.hold?-.13:0;armPose(a)}
+function pose(a,dt){if(!playing)a.root.position.set(a.x,a.z<.2?.074:.136,a.z);a.body.position.y=a.pose==='sit'?-.31:.012*Math.abs(Math.sin(a.walk))*Math.min(1,Math.hypot(a.vx,a.vz));a.body.rotation.y=a.yaw-(a.root.rotationQuaternion?.toEulerAngles().y||0);let w=a.hard?0:Math.min(1,Math.hypot(a.vx,a.vz)/1.6);a.walk+=dt*(4+w*6);const s=Math.sin(a.walk)*w;a.body.rotation.z=s*.045+(a.hold?.06:0);a.body.rotation.x=w*.045;a.legs[0].rotation.x=a.pose==='sit'?-1.24:s*.62;a.legs[1].rotation.x=a.pose==='sit'?-1.24:-s*.62;a.shins.forEach((k,i)=>k.rotation.x=a.pose==='sit'?1.24:Math.max(0,s*(i?1:-1))*.55);a.arms[0].rotation.x=a.pose==='sit'?-.68:-s*.55;a.arms[1].rotation.x=a.hold?-1.08:a.pose==='sit'?-.68:s*.55;a.arms[0].rotation.z=0;a.arms[1].rotation.z=a.hold?-.13:0;armPose(a)}
 function clamp(n,a,b){return Math.max(a,Math.min(b,n))}
 function dist(x,z,a){return Math.hypot(x-a.x,z-a.z)}
 const pieces=[...tables,...chairs],things=[...pieces,...props], Q=B.Quaternion, M=B.PhysicsMotionType
@@ -144,6 +144,7 @@ function makeWorld(module){
  const legs=[]
  for(const x of [-.22,.22])for(const z of [-.2,.2])legs.push(boxShape(x,.23,z,.058,.46,.058))
  const chairShape=compound([...legs,boxShape(0,.49,0,.53,.08,.51),boxShape(0,.83,-.235,.53,.64,.06)],.56)
+ occupiedShape=compound([...legs,boxShape(0,.49,0,.53,.08,.51),boxShape(0,.83,-.235,.51,.62,.06),new B.PhysicsShapeCapsule(V(0,.72,0),V(0,1.32,0),.235,scene),boxShape(0,.615,.14,.38,.16,.30)],.56)
  const shapes={coffee:cylinder(0,.18,.101),croissant:boxShape(0,.066,.035,.31,.13,.15),spoon:boxShape(0,.021,.015,.065,.042,.27),paper:boxShape(0,.02,0,.30,.04,.43),plant:cylinder(0,.35,.14),tray:cylinder(.01,.06,.31)}
  for(const s of Object.values(shapes))s.material={friction:.48,restitution:.24}
  for(const [i,f] of things.entries()){
@@ -164,11 +165,11 @@ function makeWorld(module){
  avatarShape.material={friction:.14,restitution:.22}
  ready=true;resetRoom()
 }
-let avatarShape
-function releaseBody(o){if(o.links)freeArms(o);if(o.rb){o.rb.dispose();o.rb=null}}
+let avatarShape,occupiedShape
+function releaseBody(o){if(o.seat?.rb)occupant(o.seat,false);o.loaded=false;if(o.links)freeArms(o);if(o.rb){o.rb.dispose();o.rb=null}}
 function resetRoom(){
  for(const a of people()){
-  releaseBody(a);a.hard=false;a.seat=null;a.pose='stand';a.hold=null;a.hit=0;a.lastShock=-1;a.netArms=null;a.wishX=a.wishZ=0;a.goal=null
+  releaseBody(a);a.hard=false;a.seat=null;a.pose='stand';a.hold=null;a.hit=0;a.lastShock=-1;a.jx=a.jz=a.stagger=a.noSit=a.inX=a.inZ=0;a.netArms=null;a.wishX=a.wishZ=0;a.goal=null
   a.root.rotationQuaternion=originQ()
  }
  held=null;seats.clear();accum=elapsed=seq=0;received=-1;ownerSim=false
@@ -188,13 +189,13 @@ function syncAuthority(){
  for(const a of people())releaseBody(a)
 }
 function sit(a,c){
- if(!c||c.down||people().some(other=>other.seat===c)||dist(a.x,a.z,c)>1.35)return
- a.seat=c;a.pose='sit';releaseBody(a)
+ if(a.noSit>elapsed||!c||c.down||people().some(other=>other.seat===c)||dist(a.x,a.z,c)>1.35)return
+ releaseBody(a);a.seat=c;a.pose='sit';occupant(c,true)
  if(a===local){seats.add(c.i);if(seats.size>=2)mark('sit')}
 }
 function stand(a){
  if(!a.seat)return
- const c=a.seat;a.seat=null;a.pose='stand'
+ const c=a.seat;occupant(c,false);a.seat=null;a.pose='stand'
  let best=-1
  for(let j=0;j<12;j++){
   let x=c.x+Math.sin(j*Math.PI/6)*.64,z=c.z+Math.cos(j*Math.PI/6)*.64
@@ -235,9 +236,73 @@ function armPose(a){
  }else for(const arm of a.arms)arm.rotationQuaternion=null
 }
 
+// Switch the chair's collision shape while occupied so a shoulder can
+// catch a passing body. Preserve the chair's existing motion.
+function occupant(c,seated){
+ if(!c.rb||!!c.loaded===seated)return
+ const b=c.rb,vel=b.getLinearVelocity(),spin=b.getAngularVelocity()
+ b.shape=seated?occupiedShape:c.shape
+ b.setMassProperties({mass:seated?22:c.mass})
+ b.setLinearVelocity(vel);b.setAngularVelocity(spin);c.loaded=seated
+}
+function tip(a,dx,dz,force,fall){
+ const b=a.rb
+ if(!b||a.hard)return
+ const w=b.getAngularVelocity()
+ const gain=fall?Math.min(7.5,4.4+force*1.45):Math.min(3.1,force*3.2)
+ b.setAngularVelocity(V(w.x*.4+dz*gain,w.y*.5,w.z*.4-dx*gain))
+ a.lastShock=elapsed
+ if(fall){
+  a.hard=true;a.hit=elapsed
+  if(a.hold)act(a,'drop')
+  looseArms(a)
+ }
+}
+function unseat(a,c,v){
+ const q=c.root.rotationQuaternion,up=V(0,1,0).applyRotationQuaternion(q)
+ const x=v.x+up.x*2,z=v.z+up.z*2,d=Math.hypot(x,z)
+ const dx=d>.01?x/d:Math.sin(a.yaw),dz=d>.01?z/d:Math.cos(a.yaw)
+ occupant(c,false);a.seat=null;a.pose='stand';a.noSit=elapsed+3.4
+ a.root.position.copyFrom(c.root.position).addInPlace(up.scale(.57))
+ a.root.rotationQuaternion.copyFrom(q);a.previous=null
+ a.rb=rigid(a.root,avatarShape,36);a.rb.setAngularDamping(1.6)
+ a.rb.setLinearVelocity(V(v.x+dx*.46,.18,v.z+dz*.46))
+ tip(a,dx,dz,Math.min(2,d),true)
+}
+function resolvePeople(dt){
+ const actors=people()
+ for(const a of actors){
+  if(a.seat){
+   const c=a.seat,b=c.rb,v=b.getLinearVelocity(),w=b.getAngularVelocity()
+   if(c.down||Math.hypot(v.x,v.z)>1.04||Math.hypot(w.x,w.z)>2.35)unseat(a,c,v)
+   continue
+  }
+  if(!a.rb||a.hard||elapsed-a.lastShock<.46)continue
+  // Accumulate the solver's change of momentum over contact instead of
+  // relying on one substep. Exclude acceleration from walking and gravity.
+  const v=a.rb.getLinearVelocity(),decay=Math.exp(-dt/.095)
+  a.jx=a.jx*decay+v.x-a.previous.x
+  a.jz=a.jz*decay+v.z-a.previous.z
+  const force=Math.hypot(a.jx,a.jz)
+  if(force<.17)continue
+  const dx=a.jx/force,dz=a.jz/force
+  const hit=actors.find(o=>o!==a&&(!o.hard||o.hit===elapsed)&&dist(a.x,a.z,o)<.67&&(a.x-o.x)*dx+(a.z-o.z)*dz>.23)
+  if(!hit)continue
+  const incoming=(a.inX-hit.inX)*-dx+(a.inZ-hit.inZ)*-dz
+  const severity=Math.max(force,incoming*.58)
+  if(severity<.32&&force<.28)continue
+  const into=-(a.inX*dx+a.inZ*dz)
+  const fall=severity>(into>1.25?1.52:.85)
+  tip(a,dx,dz,severity,fall)
+  if(!fall)a.stagger=elapsed+.24
+  a.jx=a.jz=0
+ }
+}
+
 function drive(a,dt){
  if(a.seat){
   const c=a.seat
+  occupant(c,true);a.inX=a.inZ=0
   if(!c.down&&Math.hypot(a.wishX||0,a.wishZ||0)<.1){
    a.x=c.x;a.z=c.z;a.yaw=c.root.rotationQuaternion.toEulerAngles().y
    a.root.position.copyFrom(c.root.position);a.root.rotationQuaternion.copyFrom(c.root.rotationQuaternion)
@@ -253,17 +318,17 @@ function drive(a,dt){
  const up=V(0,1,0).applyRotationQuaternion(a.root.rotationQuaternion)
  const tired=a.hold?.startsWith('plant') ? .75 : 1
  if(up.y<.64&&!a.hard){a.hard=true;a.hit=elapsed;if(a.hold)act(a,'drop')}
- if(a.hard&&up.y>.94&&elapsed-a.hit>.8)a.hard=false
- const recovering=a.hard&&elapsed-a.hit<.82
+ if(a.hard&&up.y>.94&&elapsed-a.hit>1.04)a.hard=false
+ const recovering=a.hard&&elapsed-a.hit<1.03
  if(!recovering){
   const tx=a.hard?0:(a.wishX||0)*tired,tz=a.hard?0:(a.wishZ||0)*tired
-  const rate=1-Math.exp(-dt*(a.hard?3:8))
+  const rate=1-Math.exp(-dt*(a.stagger>elapsed?1.4:a.hard?3:8))
   b.setLinearVelocity(V(v.x+(tx-v.x)*rate,v.y,v.z+(tz-v.z)*rate))
   const correction=up.y<0?2.2:1
-  const torque=dt*95*correction
-  b.setAngularVelocity(V(clamp(spin.x*(1-13*dt)-up.z*torque,-5,5),spin.y*.75,clamp(spin.z*(1-13*dt)+up.x*torque,-5,5)))
+  const torque=dt*95*correction*(a.stagger>elapsed?.25:1)
+  b.setAngularVelocity(V(clamp(spin.x*(1-(a.stagger>elapsed?5:13)*dt)-up.z*torque,-5,5),spin.y*.75,clamp(spin.z*(1-(a.stagger>elapsed?5:13)*dt)+up.x*torque,-5,5)))
  }
- looseArms(a);a.previous=v
+ looseArms(a);a.previous=b.getLinearVelocity();a.inX=a.previous.x;a.inZ=a.previous.z
 }
 function afterContact(a){
  if(!a.rb)return
@@ -320,8 +385,9 @@ function simulate(dt){
  for(const a of people())drive(a,dt)
  for(const p of props)if(p.owner){const a=people().find(o=>o.id===p.owner);if(a)carry(p,a);else p.owner=null}
  world._step(dt)
- for(const a of people())afterContact(a)
  for(const f of pieces)locate(f)
+ resolvePeople(dt)
+ for(const a of people())if(a.previous)afterContact(a)
  for(const p of props){
   if(!p.rb||p.owner)continue
   const v=p.root.position
@@ -411,7 +477,7 @@ function tickWorld(dt,now){
     if(!a.waiter&&(elapsed+i*12)%54>47)stand(a)
     else continue
    }
-   if(!a.waiter&&(elapsed+i*12)%54<46&&!a.hard){
+   if(!a.waiter&&a.noSit<=elapsed&&(elapsed+i*12)%54<46&&!a.hard){
     const chair=chairs[[0,3,4,9][i]]
     if(!chair.down&&dist(a.x,a.z,chair)<1.34){sit(a,chair);if(a.seat)continue}
    }
