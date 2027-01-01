@@ -1,17 +1,19 @@
-# Les Clients — v0.8
+# Les Clients — v0.9
 A mobile-first, low-poly Parisian café physics comedy. No names or player badges appear in the 3D scene. Built with Babylon.js and Supabase Realtime; hosted on GitHub Pages.
 
 ## Play
 Open https://jeandegerson.github.io/les-clients/ on a WebGL-enabled browser. Rotate a phone to landscape. Create a room and share the code with up to three friends, or select Practice alone. A match begins when two players are present. Complete three randomized private tasks and walk to the pavement exit within five minutes.
 
-- Drag on the left to move and on the right to orbit. Pinch or tap + and − for zoom. Double tap on the right or tap ◎ to recenter.
+- Drag on the left to move and on the right to orbit. Horizontal orbit is reversed from v0.8. Pinch or tap + and − for zoom. Double tap on the right or tap ◎ to recenter.
 - Tap Grab for the named object or person. Hold Grab to cycle among nearby targets. Walk to carry or drag the target and tap Release with your other thumb to let go. Release also frees you from another player's grip.
 - On desktop, move with WASD or arrows, drag to orbit, scroll to zoom, and use E or Space to grab and release.
+
+Arms swing with the stride and reach forward near obstacles. Small objects follow the carrying hand. Trays and plants use both hands. Held props ignore forearm collisions until release.
 
 ## Falling, climbing and breakage
 
 - Keep steering through a tumble. A low body reaches with alternating arms and bends the opposite knee. Grounded movement assistance and joint targets follow the joystick through recovery. Reversing the stick redirects the effort. Releasing it lets balance take over.
-- Approach a clear table, chair seat or the counter directly to step up. Keep pressing into a blockage to reach for moving rims, chair backs or tipped furniture. The controller samples nearby points on the moving bodies and retries when a support slips. Grip and occupied-seat restrictions still apply. Furniture can move away or cause another fall.
+- Walk into loose furniture to push it. Climbing requires sustained obstruction and less than 32% of intended forward progress over about half a second. Keep pressing into a blockage to reach for moving rims, chair backs or tipped furniture. The controller samples nearby points on the moving bodies and retries when a support slips. Grip and occupied-seat restrictions still apply. Furniture can move away or cause another fall.
 - Espresso cups with saucers and flowerpots break on floor contact above 2 m/s downward speed. Fragments are brief local effects. The room host synchronizes breakage and puts replacements on an available section of the counter after 15 seconds. Deliver espresso onto a terrace table to avoid breaking it.
 
 ## Café behaviour

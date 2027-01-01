@@ -203,7 +203,9 @@ function makeWorld(module){
  const legs=[]
  for(const x of [-.22,.22])for(const z of [-.2,.2])legs.push(boxShape(x,.23,z,.058,.46,.058))
  const chairShape=compound([...legs,boxShape(0,.49,0,.53,.08,.51),boxShape(0,.83,-.235,.53,.64,.06)],.56)
- const shapes={coffee:cylinder(0,.18,.101),croissant:boxShape(0,.066,.035,.31,.13,.15),spoon:boxShape(0,.021,.015,.065,.042,.27),paper:boxShape(0,.02,0,.30,.04,.43),plant:cylinder(0,.35,.14),tray:cylinder(.01,.06,.31)}
+ const makeProps=()=>({coffee:cylinder(0,.18,.101),croissant:boxShape(0,.066,.035,.31,.13,.15),spoon:boxShape(0,.021,.015,.065,.042,.27),paper:boxShape(0,.02,0,.30,.04,.43),plant:cylinder(0,.35,.14),tray:cylinder(.01,.06,.31)})
+ const shapes=makeProps(),heldShapes=makeProps()
+ for(const s of Object.values(heldShapes)){s.filterCollideMask=0xfffffffd;s.material={friction:.48,restitution:.24}}
  for(const s of Object.values(shapes))s.material={friction:.48,restitution:.24}
  for(const [i,f] of things.entries()){
   f.i=i;f.table=i<5;f.home=f.root.position.clone()
@@ -216,6 +218,7 @@ function makeWorld(module){
    const [x,z]=offsets[f.kind];f.home=V(table.x+x,table.home.y+.818,table.z+z)
   }
   f.shape=f.table?tabletop:i<15?chairShape:shapes[f.kind]
+  if(i>=15)f.heldShape=heldShapes[f.kind]
   f.mass=f.table?7:i<15?2.7:({coffee:.36,croissant:.12,spoon:.09,plant:1.8,paper:.14,tray:.85})[f.kind]
   f.root.rotationQuaternion=Q.RotationYawPitchRoll(f.ang||0,0,0)
  }
@@ -270,7 +273,7 @@ function freeRag(a){
  for(const part of a.parts)part.rotationQuaternion=null
 }
 function buildPerson(a){
- shapes??=ragShapes()
+ if(!shapes){shapes=ragShapes();shapes.fore.filterMembershipMask=2}
  const c=a.seat
  if(c)a.yaw=c.root.rotationQuaternion.toEulerAngles().y
  a.root.position.copyFrom(c?c.root.position:here(a.x,a.z))
@@ -383,12 +386,20 @@ function intent(a,dx,dz,v,dt){
  const m=a.intent,speed=Math.hypot(dx,dz)
  const ux=dx/Math.max(.001,speed),uz=dz/Math.max(.001,speed)
  if(speed<.12||ux*m.x+uz*m.z<.64){
-  m.blocked=m.time=0
+  m.blocked=m.time=0;m.travel=0;m.request=0;m.origin=null;m.stuck=false
   if(a.climb){a.climb=null;a.nextStep=elapsed}
  }
  m.x=ux;m.z=uz;m.effort=Math.min(1,speed/2.2)
  if(speed<.12){m.effort=0;return}
  m.time+=dt
+ // Measure actual progress over a sustained push, ignoring gait oscillation.
+ if(!m.origin){m.origin={x:a.x,z:a.z};m.travel=m.request=0}
+ m.travel+=dt;m.request+=speed*dt
+ if(m.travel>=.5){
+  const covered=(a.x-m.origin.x)*ux+(a.z-m.origin.z)*uz
+  m.stuck=covered<m.request*.32
+  m.origin=null
+ }
  const advance=v.x*ux+v.z*uz
  m.blocked=clamp(m.blocked+dt*(advance<speed*.64?1:-1.6),0,.8)
 }
@@ -450,7 +461,7 @@ function tryScramble(a,hip,ground){
  if(!m.effort||m.time<.21||a.seat||a.pulledBy||a.grip||npcs.includes(a))return
  const step=a.climb
  if(step&&!step.rough)return
- if(!step&&(elapsed<a.retry||elapsed-a.support>.18))return
+ if(!step&&(!m.stuck||m.blocked<.29||elapsed<a.retry||elapsed-a.support>.18))return
  let target=null,score=Infinity
  for(const f of pieces){
   if(!f.rb||dist(hip.x,hip.z,f)>(f.table?1.62:1.45))continue
@@ -504,7 +515,7 @@ function traverse(a,hip,dx,dz,dt){
  const floor=hip.z<.2?.07:.13,speed=Math.hypot(dx,dz)
  let ground=floor,nearest=null,best=2
  const free=(!a.hard||hip.y>floor+.65&&a.intent.effort>0)&&!a.seat&&!a.grip&&!a.hold&&!a.pulledBy&&!npcs.includes(a)
- const can=free&&speed>.34&&elapsed>a.nextStep&&elapsed-a.support<.14
+ const can=free&&a.intent.stuck&&a.intent.blocked>.29&&speed>.34&&elapsed>a.nextStep&&elapsed-a.support<.14
  for(const f of climbables){
   const x=f.x-hip.x,z=f.z-hip.z,d=Math.hypot(x,z)
   if(!f.bar&&d>1.45)continue
@@ -633,7 +644,15 @@ function drive(a,dt){
   else {a.walk=0;a.feet[0].goal=a.feet[1].goal=null}
   const swing=a.stride,roll=Math.cos(a.walk)*swing
   const crawl=trying?m.low*(1-.66*balance):0
-  const pitch=(step?.18*step.tuck:0)+crawl*.87+crouch*.48+weight*.05+swing*.12
+  let brace=0
+  if(m.effort&&!step&&!a.hard&&!c&&!a.hold){
+   for(const f of climbables){
+    const x=f.bar?clamp(hip.x,1.1,4.7)-hip.x:f.x-hip.x,z=f.z-hip.z
+    const depth=x*m.x+z*m.z,side=Math.abs(x*m.z-z*m.x)
+    if(depth>0&&side<(f.table?.77:.49))brace=Math.max(brace,clamp(((f.table||f.bar?1.35:1.04)-depth)*3,0,1))
+   }
+  }
+  const pitch=brace*.17+(step?.18*step.tuck:0)+crawl*.87+crouch*.48+weight*.05+swing*.12
   steer(b,q,Q.RotationYawPitchRoll(yaw+.105*roll,pitch,.065*roll),strength*(a.stagger>elapsed?.09:.36),a.hard?4:7)
   for(let i=0;i<a.links.length;i++){
    const l=a.links[i],right=i>4,side=right?1:-1
@@ -644,6 +663,18 @@ function drive(a,dt){
     case 1:x=-.72*phase-.83*weight-1.27*crouch-(right&&a.hold?1.2:.18+.32*swing);z=.16*side;break
     case 2:x= .44*phase-.87*raise-1.53*weight-1.09*crouch-.055;z=.055*side;break
     case 3:x= .34*phase+.81*raise+.08+.76*crouch;z=.04*side;break
+   }
+   if((i===1||i===2||i===5||i===6)&&!step&&!a.hard&&!c){
+    const elbow=i===2||i===6
+    const swingAngle=-.95*phase+.16*side*Math.sin(a.walk+.5)*swing
+    x=swingAngle-(elbow?.2+.54*swing+.25*Math.max(0,phase):0)
+    z=side*(.1+.16*Math.abs(phase))
+    x+=brace*((elbow?-1.28:-.94)-x)
+    if(a.hold&&!a.grip&&(right||a.hold==='tray'||a.hold.startsWith('plant'))){
+     const high=clamp((a.z-4.2)*2,0,1)*clamp((a.x-.55)*2,0,1)
+     x=(elbow?-1.48:-.65)-high*.92+.055*phase
+     z=-side*.14
+    }
    }
    if(crawl>0&&i>0){
     const beat=side*Math.sin(m.phase)
@@ -762,14 +793,20 @@ function nearby(){
 }
 
 function carry(f,a){
- const s=Math.sin(a.yaw),c=Math.cos(a.yaw),b=f.rb
- const lift=clamp((a.z-4.2)*2,0,1)*clamp((a.x-.55)*2,0,1)
- const target=V(a.x+s*.55+c*.24,a.root.position.y+1.02+.39*lift,a.z+c*.55-s*.24)
- const v=target.subtract(f.root.position).scale(10).addInPlace(V(a.vx||0,0,a.vz||0))
- if(v.length()>5)v.normalize().scaleInPlace(5)
- b.setLinearVelocity(B.Vector3.Lerp(b.getLinearVelocity(),v,.38))
+ const b=f.rb
+ const palm=i=>{
+  const n=a.links[i].n
+  return n.position.add(V(0,-.20,0).applyRotationQuaternion(n.rotationQuaternion))
+ }
+ const wide=f.kind==='tray'||f.kind==='plant'
+ const target=wide?B.Vector3.Center(palm(2),palm(6)):palm(6)
+ target.y+=f.kind==="spoon"?.025:.047
+ const velocity=i=>{const l=a.links[i];return l.b.getLinearVelocity().addInPlace(B.Vector3.Cross(l.b.getAngularVelocity(),palm(i).subtract(l.n.position)))}
+ const v=target.subtract(f.root.position).scale(42).addInPlace(wide?B.Vector3.Center(velocity(2),velocity(6)):velocity(6))
+ if(v.length()>6)v.normalize().scaleInPlace(6)
+ b.setLinearVelocity(B.Vector3.Lerp(b.getLinearVelocity(),v,.85))
  const up=V(0,1,0).applyRotationQuaternion(f.root.rotationQuaternion)
- b.setAngularVelocity(V(-up.z*6,.2,up.x*6))
+ b.setAngularVelocity(V(-up.z*17,0,up.x*17))
 }
 function request(op,f){
  if(authority())act(local,op,f)
@@ -789,12 +826,12 @@ function act(a,op,f){
  if(op==='grab'){
   if(heavy(f)){catchObject(a,f);return}
   if(!f||f.i<15||a.hold||f.owner||f.used||Math.hypot(a.x-f.root.position.x,a.z-f.root.position.z)>1.55)return
-  stand(a);f.delivered=null;a.hold=f.id;f.owner=a.id;if(a===local)held=f;return
+  stand(a);f.restInertia=f.rb.getMassProperties().inertia;f.rb.shape=f.heldShape;f.rb.setMassProperties({inertia:V(2,2,2)});f.delivered=null;a.hold=f.id;f.owner=a.id;if(a===local)held=f;return
  }
  const p=props.find(o=>o.owner===a.id)
  if(!p)return
  if(op!=='drop')return
- if(!npcs.includes(a))p.delivered=a.id
+ p.rb.shape=p.shape;p.rb.setMassProperties({mass:p.mass,inertia:p.restInertia});if(!npcs.includes(a))p.delivered=a.id
  p.owner=a.hold=null;if(a===local)held=null
 }
 function award(a,key){if(a===local)mark(key);else send('credit',{by:id,to:a.id,key})}
@@ -1110,7 +1147,7 @@ function begin(code,practice){if(!ready)return;players=[];room=code;solo=practic
 function back(){playing=false;online=false;solo=false;const old=channel;channel=null;if(old&&client)client.removeChannel(old);reset();local.root.setEnabled(false);$('hud').hidden=true;$('menu').hidden=false;$('status').textContent='2–4 clients · 3 NPCs · 5 minutes';joy={x:0,y:0};keys={}}
 function fail(msg){back();$('status').textContent=msg}
 function connect(){if(!window.supabase||!window.LC_CONFIG){fail('Online service unavailable. Practice is still available.');return}client=window.supabase.createClient(LC_CONFIG.url,LC_CONFIG.key,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false},realtime:{params:{eventsPerSecond:12}}});
-channel=client.channel('les-clients-v08:'+room,{config:{broadcast:{self:false},presence:{key:id}}});
+channel=client.channel('les-clients-v09:'+room,{config:{broadcast:{self:false},presence:{key:id}}});
 const current=channel;channel.on('presence',{event:'sync'},()=>{if(channel!==current||!playing)return;let state=current.presenceState();players=Object.keys(state).sort((a,b)=>(state[a][0].joined||0)-(state[b][0].joined||0)||a.localeCompare(b));if(players.indexOf(id)>=4){fail('This café is full (4 players). Choose another code.');return}if(host!==players[0]){received=-1;seq=0}host=players[0];if(!spawned&&players.includes(id)){spawned=true;let sp=spawn[players.indexOf(id)];if(sp){local.x=sp[0];local.z=sp[1]}}for(let [k,a] of remote)if(!players.includes(k)){releaseBody(a);a.root.dispose();remote.delete(k);for(let p of props)if(p.owner===k)p.owner=null}if(players.length>=2&&!start&&id===host){resetRoom();start=Date.now();roundEnd=start+300000;send('round',{start,roundEnd});toast('The afternoon begins.')}if(!start)toast('Warm-up · café resets when play begins');});
 channel.on('broadcast',{event:'round'},({payload:p})=>{if(!start&&Number.isFinite(p.start)&&Number.isFinite(p.roundEnd)){resetRoom();start=p.start;roundEnd=p.roundEnd;toast('The afternoon begins.')}});
 listen(channel)
@@ -1188,7 +1225,7 @@ for(const zone of [stick,pad]){
   const dx=e.clientX-f.x,dy=e.clientY-f.y
   f.x=e.clientX;f.y=e.clientY;f.travel+=Math.hypot(dx,dy)
   if(duo){zoom=clamp(zoom*Math.max(15,old)/Math.max(15,pinch()),2.35,7);return}
-  camYaw-=dx*.0078;pitch=clamp(pitch+dy*.005,-.055,1.12)
+  camYaw+=dx*.0078;pitch=clamp(pitch+dy*.005,-.055,1.12)
  })
 }
 window.addEventListener('wheel',e=>{if(playing){e.preventDefault();zoom=clamp(zoom*Math.exp(e.deltaY*.0013),2.35,7)}},{passive:false})

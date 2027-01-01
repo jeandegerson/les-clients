@@ -6,18 +6,19 @@ const game=require('./harness.cjs'),assert=require('node:assert/strict')
   const result=g.go(`syncAuthority();(()=>{
    const a=local,f=${surface}
    a.x=f.x;a.z=f.z-2.17
-   let onTop=false,entered=false,peak=0
-   for(let i=0;i<160;i++){
-    a.wishZ=i>18&&i<132?2.2:0
+   let onTop=false,entered=false,peak=0,first=-1,initial=f.z
+   for(let i=0;i<210;i++){
+    a.wishZ=i>18&&i<174?2.2:0
     simulate(timestep)
     peak=Math.max(peak,a.root.position.y)
-    entered||=!!a.climb
+    if(a.climb&&!entered)first=i;entered||=!!a.climb
     onTop||=a.floor>.45&&Math.abs(a.z-f.z)<.21&&elapsed-a.support<.12
    }
-   return {entered,onTop,peak,past:a.z>f.z+.33}
+   return {entered,onTop,peak,first,push:f.z-initial,past:a.z>f.z+.33}
   })()`)
   console.log(surface,result)
-  assert.ok(result.entered&&result.onTop&&result.past)
+  if(surface==="counter")assert.ok(result.first>90&&result.onTop&&result.past)
+  else assert.ok(!result.entered&&result.push>.5)
   g.element('leave').onclick()
  }
  for(const direction of [-1,1]){
