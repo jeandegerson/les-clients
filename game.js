@@ -428,7 +428,7 @@ function coffeeInit(f){
 }
 function coffeeReset(f){
  if(!f.liquid)return;
- Object.assign(f.liquid,{fill:CUP.full,drunk:0,prevFill:-1,lastEffect:-1,budget:0,v:V(),slosh:V(),n:V(0,1,0),capacityNormal:null});coffeeUpdate(f,0,true)
+ Object.assign(f.liquid,{fill:f.serviceStock?0:CUP.full,drunk:0,prevFill:-1,lastEffect:-1,budget:0,v:V(),slosh:V(),n:V(0,1,0),capacityNormal:null});coffeeUpdate(f,0,true)
 }
 function coffeeNormal(f){
  const q=f.root.rotationQuaternion||B.Quaternion.Identity(),l=f.liquid;
@@ -518,7 +518,7 @@ function coffeeEffectsTick(dt){
    }
    const pos=hit.point.add(hit.normal.scale(.003));
    d.mesh.dispose();d.mesh=cyl('coffee puddle',pos.x,pos.y,pos.z,diameter,.004,diameter*.8,coffeeStainMaterial,null,null,false);
-   d.puddle=true;d.life=18;d.support=hit.support;d.local=local;
+   d.puddle=true;d.life=120;d.support=hit.support;d.local=local;
    if(hit.support)d.mesh.rotationQuaternion=(hit.support.root.rotationQuaternion||Q.Identity()).clone()
   }else{
    p.copyFrom(next);
@@ -605,6 +605,13 @@ function table(x,z,i){
  chair(x-.92,z,Math.PI/2);chair(x+.92,z,-Math.PI/2);prop('coffee',x-.25,z+.12,.90,'coffee'+i);prop('croissant',x+.20,z+.09,.90,'bread'+i);prop('spoon',x,z-.29,.90,'spoon'+i);if(i%2===0)prop('paper',x+.1,z-.1,.91,'paper'+i)
 }
 [[-2.9,2.0],[2.9,2.2],[-2.9,5.1],[-2.9,-2.75],[2.9,-2.75]].forEach((a,i)=>table(...a,i));prop('tray',2.5,6.05,1.43,'tray');prop('plant',-4.3,6.8,.14,'plant');prop('plant',4.48,-2,.14,'plant2');
+// A finite physical service stock. Cups begin EMPTY; the waiter fills one
+// beneath the espresso machine, then carries it using the ordinary hand grip.
+for(let i=0;i<4;i++){
+ const cup=prop('coffee',2.46+i*.29,5.70,1.43,'serviceCup'+i);
+ cup.serviceStock=true;cup.saucer.dispose();cup.saucer=null;
+ const pastry=prop('croissant',1.29+i*.28,5.73,1.43,'serviceBread'+i);pastry.serviceStock=true
+}
 for(let x of [-4.1,4.1]){
  box('planter',x,.28,-4.25,.72,.48,.44,'darkwood');box('planter rim',x,.51,-4.25,.76,.07,.48,'oak');
  for(let i=0;i<13;i++){let xx=x-.29+(i%5)*.145,zz=-4.38+Math.floor(i/5)*.13;const p=sph('planter foliage',xx,.55+rnd()*.19,zz,.24,.17,.23,i%3?'leaf':'leafdark');p.rotation.y=i; if(i%3===1)sph('flower cluster',xx,.70+rnd()*.07,zz,.13,.12,.14,'pink')}
@@ -971,6 +978,8 @@ const authority=()=>!host||host===id
 const here=(x,z)=>V(x,z<.2?.071:.131,z)
 let hk,world,ready=false,ownerSim=false,accum=0,seq=0,received=-1,elapsed=0
 const timestep=1/60
+let service=null,cleanJob=null,remoteSweep=null;const servedAt=new Map(),waitingSince=new Map();
+const BREW_SECONDS=3.4,COFFEE_ORDER=1,CROISSANT_ORDER=2,COFFEE_SPOT=V(3.66,1.385,5.77);
 const originQ=()=>Q.Identity()
 function boxShape(x,y,z,w,h,d){return new B.PhysicsShapeBox(V(x,y,z),originQ(),V(w,h,d),scene)}
 function cylinder(y,h,r){return new B.PhysicsShapeCylinder(V(0,y,0),V(0,y+h,0),r,scene)}
@@ -1028,11 +1037,11 @@ function makeWorld(module){
 }
 function releaseBody(o){if(o.grip)letGo(o);if(o.pulledBy)letGo(o.pulledBy);if(o.links)freeRag(o);if(o.rb){o.rb.dispose();o.rb=null}}
 function resetRoom(){
- cafeAudio?.clearMotion()
+ cafeAudio?.clearMotion();service=null;cleanJob=null;remoteSweep=null;servedAt.clear();waitingSince.clear();
  for(const s of fragments)s.shard.dispose();fragments.length=0
  for(const d of coffeeEffects)d.mesh.dispose();coffeeEffects.length=0
  for(const a of people()){
-  releaseBody(a);a.freeUntil=0;a.busy=false;a.hard=false;a.seat=null;a.pose='stand';a.grip=null;a.pulledBy=null;a.hold=null;a.use=null;a.usePose=0;a.useStart=0;a.hit=0;a.lastShock=-1;a.jx=a.jz=a.stagger=a.noSit=a.inX=a.inZ=0;a.netJoints=null;for(const n of a.parts)n.rotationQuaternion=null;a.wishX=a.wishZ=0;a.goal=null
+  releaseBody(a);a.freeUntil=0;a.busy=false;a.hard=false;a.seat=null;a.pose='stand';a.grip=null;a.pulledBy=null;a.hold=null;a.use=null;a.usePose=0;a.useStart=0;a.hit=0;a.lastShock=-1;a.jx=a.jz=a.stagger=a.noSit=a.inX=a.inZ=0;a.netJoints=null;for(const n of a.parts)n.rotationQuaternion=null;a.wishX=a.wishZ=0;a.goal=null;a.serviceReach=null;a.servicePath=null;a.sweeping=false;a.furnitureTask=null;a.furnitureRetry=0
   a.root.rotationQuaternion=originQ()
  }
  held=null;accum=elapsed=seq=0;received=-1;ownerSim=false
@@ -1081,7 +1090,7 @@ function stepUse(a,dt,speed){
 }
 function stand(a){
  if(!a.seat)return
- a.seat=null;a.pose='stand';a.settled=false;a.noSit=elapsed+.8
+ a.seat=null;a.pose='stand';a.settled=false;a.noSit=elapsed+.8;waitingSince.delete(a.id);servedAt.delete(a.id)
 }
 let shapes
 function ragShapes(){
@@ -1431,6 +1440,7 @@ function heldTargets(a,f,yaw){
  }
  if(f.kind==='paper'&&!reading)right=world(V(.27,1.07,.20));
  if(f.kind==='spoon')right=world(V(.23,1.14,.28));
+ if(a.serviceReach)right=a.serviceReach;
  return {right:armAngles(a,1,right,yaw),left:left&&armAngles(a,0,left,yaw)}
 }
 function drive(a,dt){
@@ -1524,7 +1534,7 @@ function drive(a,dt){
   }
   const pitch=brace*.17+(step?.18*step.tuck:0)+crawl*.87+crouch*.48+weight*.05+swing*.12
   steer(b,q,Q.RotationYawPitchRoll(yaw+.105*roll,pitch,.065*roll),strength*(a.stagger>elapsed?.09:.36),a.hard?4:7)
-  const item=a.hold&&!a.grip&&!a.hard&&!step?heldProp(a):null,targets=item?heldTargets(a,item,yaw):null;
+  const item=a.hold&&!a.grip&&!a.hard&&!step?heldProp(a):null,targets=item?heldTargets(a,item,yaw):a.serviceReach&&!a.hard&&!step?{right:armAngles(a,1,a.serviceReach,yaw)}:null;
   for(let i=0;i<a.links.length;i++){
    const l=a.links[i],right=i>4,side=right?1:-1
    const phase=-Math.cos(a.walk+.55)*side*swing*(a.grip?(dx*Math.sin(yaw)+dz*Math.cos(yaw))/Math.max(.1,pace):1),raise=Math.max(0,-Math.sin(a.walk)*side)*swing
@@ -1644,7 +1654,7 @@ function pull(a,dt){
  const motion=grip.last?gap.subtract(grip.last).scale(1/dt):V()
  grip.last=gap
  const impulse=gap.scale(9).addInPlace(motion.scale(.47))
- const limit=Math.min(1,time*4)*(f.parts?2.6:1.8)
+ const limit=Math.min(1,time*4)*(f.parts?2.6:(a.furnitureTask?.f===f ? .35 : 1.8))
  if(impulse.length()>limit)impulse.normalize().scaleInPlace(limit)
  fore.b.applyImpulse(impulse,hand)
  f.rb.applyImpulse(impulse.negate(),point)
@@ -1703,7 +1713,7 @@ function tapTarget(ray){
  const eligible=eligibleNearby(),roots=new Map(eligible.map(({f})=>[f.root,f]));
  if(!roots.size)return null;
  const hit=scene.pickWithRay(ray,m=>{
-  if(!m.isEnabled()||!m.isVisible||m.visibility<.15||!m.material||m.material.alpha<.12||m.name.includes('shade')||m.name.includes('shadow')||m.name.includes('coffee puddle')||m.name==='falling coffee')return false;
+  if(!m.isEnabled()||!m.isVisible||m.visibility<.15||!m.material||m.material.alpha<.12||m.name.includes('shade')||m.name.includes('shadow')||m.name.includes('pigeon')||m.name.includes('coffee puddle')||m.name==='falling coffee')return false;
   for(let p=m;p;p=p.parent)if(p===local.root)return false;
   return true
  },false)
@@ -1783,6 +1793,7 @@ function act(a,op,f){
  if(a?.pulledBy&&op==='escape'){letGo(a.pulledBy);a.freeUntil=elapsed+1.5;return}
  if(!a||a.hard&&op!=='drop')return
  if(op==='stand'){stand(a);return}
+ if(['orderCoffee','orderCroissant','orderBoth'].includes(op)){acceptOrder(a,op);return}
  if(op==='sit'){if(!a.seat&&canSit(a,f))sit(a,f);return}
  if(op==='read'||op==='drink'||op==='stopRead'){
   if(a.grip||a.pulledBy)return;
@@ -1831,9 +1842,10 @@ function scatter(f,p){
  cafeAudio?.effect('break',p.x,p.z,.57)
  const floor=p.z<.2?.07:.13
  for(let i=0;i<7;i++){
+  if(fragments.length>=56){fragments[0].shard.dispose();fragments.shift()}
   const angle=(i+.18*f.i)*2.4,r=.44+(i%4)*.33
   const shard=box('chip',p.x,floor+.05,p.z,.045+.014*(i%3),.022,.085,f.kind==='coffee'?'white':i<5?'oak':'leaf',null,V(0,angle,0),false)
-  fragments.push({shard,floor,v:V(Math.sin(angle)*r,.72+.24*(i%5),Math.cos(angle)*r),life:3.5})
+  fragments.push({shard,floor,v:V(Math.sin(angle)*r,.72+.24*(i%5),Math.cos(angle)*r),life:120})
  }
 }
 function updateChips(dt){
@@ -1858,9 +1870,9 @@ function replenish(f){
  // Leave the mess where it fell. A replacement comes from the counter.
  if(!f.replaceAt||elapsed<f.replaceAt)return
  f.replaceAt=elapsed+2
- for(const x of [1.62,2.04,3,3.43,3.9,4.3]){
-  const p=V(x,1.425,5.86)
-  if(props.some(o=>!o.used&&B.Vector3.DistanceSquared(p,o.root.position)<.17)||people().some(a=>dist(x,5.86,a)<.58))continue
+ for(const [x,z] of [[1.34,6.36],[1.84,6.36],[2.34,6.40],[2.84,6.40],[3.28,6.40],[4.30,5.86],[4.48,6.40]]){
+  const p=V(x,1.425,z)
+  if(props.some(o=>!o.used&&B.Vector3.DistanceSquared(p,o.root.position)<.17)||people().some(a=>dist(x,z,a)<.58))continue
   f.used=false;f.replaceAt=0;f.root.position.copyFrom(p);f.root.rotationQuaternion=originQ()
   f.root.setEnabled(true);coffeeReset(f);makeItemBody(f);return
  }
@@ -1894,7 +1906,7 @@ function locate(f){
 
 function pass(x,z){if(x< -4.75||x>4.75||z< -5.3||z>7.03)return false;return !colliders.some(c=>Math.abs(x-c.x)<c.w/2+.21&&Math.abs(z-c.z)<c.d/2+.21)}
 function advance(a,dx,dz){if(pass(a.x+dx,a.z))a.x+=dx;if(pass(a.x,a.z+dz))a.z+=dz}
-const PUBLIC_CAFE='CAFE', CHANNEL_PREFIX='we-are-still-alive-cafe-v016:';
+const PUBLIC_CAFE='CAFE', CHANNEL_PREFIX='we-are-still-alive-cafe-v019:';
 let playing=false,room='',channel=null,client=null,online=false,players=[],host='',id='',start=0,held=null,selected=null,camYaw=0,joy={x:0,y:0},keys={},moveId=null,origin=[0,0],lastNet=0,lastState=0;
 let spawned=false,forceFullFrame=false
 function send(event,payload){if(channel&&online)channel.send({type:'broadcast',event,payload})}
@@ -1927,8 +1939,12 @@ function listen(ch){
  })
  ch.on('broadcast',{event:'act'},({payload:p})=>{
   if(!p||host!==id||!players.includes(p.by)||!start)return
-  if(!['drop','escape','grab','sit','stand','read','stopRead','drink'].includes(p.op))return
+  if(!['drop','escape','grab','sit','stand','read','stopRead','drink','orderCoffee','orderCroissant','orderBoth'].includes(p.op))return
   act(getPlayer(p.by),p.op,p.op==='grab'&&p.person?people().find(a=>a.id===p.person):Number.isInteger(p.i)?things[p.i]:null)
+ })
+ ch.on('broadcast',{event:'clean'},({payload:p})=>{
+  if(!p||p.by!==host||host===id||![p.x,p.z].every(Number.isFinite)||Math.abs(p.x)>5.5||p.z< -5.8||p.z>7.5)return;
+  clearMessAt(p.x,p.z)
  })
  ch.on('broadcast',{event:'frame'},({payload:p})=>{
   if(!p||p.by!==host||host===id||!Number.isFinite(p.seq)||!Array.isArray(p.objects)||!Array.isArray(p.actors))return
@@ -1965,6 +1981,10 @@ function listen(ch){
    
    
   }
+  if(p.service&&typeof p.service.customer==='string'&&Number.isInteger(p.service.chair)&&Number.isInteger(p.service.table)&&['approach','offer','stock','machine','positionCup','brew','deliver','place'].includes(p.service.phase)){
+   service={...p.service,until:elapsed+clamp(Number(p.service.remaining)||0,0,90),since:elapsed-clamp(Number(p.service.age)||0,0,90)}
+  }else service=null;
+  remoteSweep=Array.isArray(p.sweep)&&p.sweep.length===2&&p.sweep.every(Number.isFinite)?p.sweep:null;
   if(local.hold&&!held)held=[...pieces,...people()].find(o=>gripID(o)===local.hold)||null
  })
 }
@@ -1994,13 +2014,368 @@ function approach(a,x,z,speed,stop=.38){
  a.wishX=Math.sin(a.yaw)*speed;a.wishZ=Math.cos(a.yaw)*speed
  return false
 }
+// Service uses a bounded, host-only route search rather than teleporting
+// through the crowded tables. Dynamic obstructions trigger a fresh plan.
+function servicePass(x,z,a){
+ if(!pass(x,z))return false;
+ for(const f of pieces)if(!f.down&&Math.hypot(x-f.x,z-f.z)<(f.table?.79:.46))return false;
+ for(const o of people())if(o!==a&&!o.hard&&Math.hypot(x-o.x,z-o.z)<.44)return false;
+ return true
+}
+function serviceRoute(a,x,z){
+ const step=.26,x0=-4.68,z0=-5.18,nx=37,nz=48,N=nx*nz;
+ const X=i=>x0+(i%nx)*step,Z=i=>z0+Math.floor(i/nx)*step;
+ const open=new Uint8Array(N),prev=new Int16Array(N);prev.fill(-2);
+ let start=-1,goal=-1,ds=Infinity,dg=Infinity;
+ for(let i=0;i<N;i++){
+  const px=X(i),pz=Z(i);if(!servicePass(px,pz,a))continue;open[i]=1;
+  const s=(px-a.x)**2+(pz-a.z)**2,g=(px-x)**2+(pz-z)**2;
+  if(s<ds){ds=s;start=i}if(g<dg){dg=g;goal=i}
+ }
+ if(start<0||goal<0||dg>.45)return [];
+ const queue=[start];prev[start]=-1;
+ for(let k=0;k<queue.length&&prev[goal]===-2;k++){
+  const i=queue[k],cx=i%nx,cz=Math.floor(i/nx);
+  for(const [dx,dz] of [[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]]){
+   if(cx+dx<0||cx+dx>=nx||cz+dz<0||cz+dz>=nz)continue;
+   const j=i+dx+dz*nx;if(!open[j]||prev[j]!==-2)continue;
+   if(dx&&dz&&(!open[i+dx]||!open[i+dz*nx]))continue;
+   prev[j]=i;queue.push(j)
+  }
+ }
+ if(prev[goal]===-2)return [];
+ const path=[];for(let j=goal;j!==-1;j=prev[j])path.push([X(j),Z(j)]);
+ return path.reverse()
+}
+function serviceWalk(a,x,z,speed=.95,stop=.29){
+ const d=Math.hypot(x-a.x,z-a.z);
+ if(d<=stop){a.servicePath=null;a.wishX=a.wishZ=0;return true}
+ const clear=(px,pz)=>{const d=Math.hypot(px-a.x,pz-a.z);for(let t=.17;t<d;t+=.16)if(!servicePass(a.x+(px-a.x)*t/d,a.z+(pz-a.z)*t/d,a))return false;return true};
+ let tx=x,tz=z;
+ if(!clear(x,z)){
+  let nav=a.servicePath;
+  if(!nav||elapsed>=nav.next||Math.hypot(x-nav.x,z-nav.z)>.28){nav=a.servicePath={x,z,next:elapsed+1.1,path:serviceRoute(a,x,z)}}
+  if(nav.path.length){let found=false;
+   for(let j=nav.path.length-1;j>=0;j--){const [px,pz]=nav.path[j];if(Math.hypot(px-a.x,pz-a.z)>.11&&clear(px,pz)){tx=px;tz=pz;found=true;break}}
+   if(!found){const p=nav.path.find(([px,pz])=>Math.hypot(px-a.x,pz-a.z)>.13);if(p)[tx,tz]=p}
+  }else {return approach(a,x,z,Math.min(speed,.72),stop)}
+ }
+ const heading=Math.atan2(tx-a.x,tz-a.z),v=Math.min(speed,Math.max(.30,d*1.6));
+ a.yaw=heading;a.wishX=Math.sin(heading)*v;a.wishZ=Math.cos(heading)*v;return false
+}
+function tableOfChair(c){
+ return tables.filter(t=>!t.down&&dist(c.x,c.z,t)<1.9).sort((a,b)=>dist(c.x,c.z,a)-dist(c.x,c.z,b))[0]
+}
+function orderCustomer(){return service&&people().find(a=>a.id===service.customer)}
+function orderTable(){return service&&things[service.table]}
+function orderItem(){return service&&things[service.item]}
+function stockReady(p,bit){return !!p&&!p.used&&!p.owner&&p.root.position.x>1.05&&p.root.position.x<4.45&&p.root.position.z>5.50&&p.root.position.z<6.45&&p.root.position.y>1.25&&p.root.position.y<1.65&&p.kind===(bit===COFFEE_ORDER?'coffee':'croissant')&&(bit!==COFFEE_ORDER||p.liquid.fill<.03)}
+function stockFor(bit){return props.find(p=>stockReady(p,bit))
+}
+function serviceOffer(a){
+ const waiter=npcs.find(n=>n.waiter);
+ return !!(service&&service.customer===a.id&&service.phase==='offer'&&a.seat?.i===service.chair&&!a.hard&&!waiter.hard&&!waiter.pulledBy&&dist(a.x,a.z,waiter)<1.75)
+}
+function orderMask(a){return serviceOffer(a)?(stockFor(COFFEE_ORDER)?1:0)|(stockFor(CROISSANT_ORDER)?2:0):0}
+function acceptOrder(a,op){
+ if(!authority()||!serviceOffer(a))return false;
+ const mask=op==='orderBoth'?3:op==='orderCoffee'?1:2;
+ if((orderMask(a)&mask)!==mask)return false;
+ service.mask=mask;service.item=-1;service.phase='stock';service.since=elapsed;service.until=elapsed+40;
+ const waiter=npcs.find(n=>n.waiter);waiter.servicePath=null;return true
+}
+function servicePhase(phase,timeout=35){
+ service.phase=phase;service.since=elapsed;service.until=elapsed+timeout;
+ const waiter=npcs.find(n=>n.waiter);waiter.servicePath=null;waiter.serviceReach=null
+}
+function finishService(a,waiter){
+ if(a)servedAt.set(a.id,elapsed+22);
+ if(waiter.hold&&orderItem()?.owner===waiter.id)act(waiter,'drop');
+ waiter.serviceReach=null;waiter.servicePath=null;service=null
+}
+function servicePosition(a,t,c,serving=false){
+ const base=Math.atan2(c.x-t.x,c.z-t.z);
+ const candidates=[];
+ for(const offset of [1.02,-1.02,1.45,-1.45,1.85,-1.85,Math.PI]){
+  const radius=serving?.96:1.11,x=t.x+Math.sin(base+offset)*radius,z=t.z+Math.cos(base+offset)*radius;
+  if(servicePass(x,z,a))candidates.push([x,z,Math.hypot(x-a.x,z-a.z)+Math.hypot(x-c.x,z-c.z)*.45])
+ }
+ candidates.sort((a,b)=>a[2]-b[2]);
+ return candidates[0]?.slice(0,2)||null
+}
+function tableSurface(t,a,f){
+ const angle=Math.atan2(a.x-t.x,a.z-t.z);
+ const offsets=[0,.62,-.62,1.25,-1.25,Math.PI];
+ for(const d of offsets){
+  const x=t.x+Math.sin(angle+d)*.38,z=t.z+Math.cos(angle+d)*.38;
+  if(props.some(p=>p!==f&&!p.used&&!p.owner&&Math.abs(p.root.position.y-t.root.position.y-.81)<.22&&Math.hypot(x-p.root.position.x,z-p.root.position.z)<.20))continue;
+  return V(x,t.root.position.y+.819-(f.kind==='coffee'?.035:0),z)
+ }
+ return V(t.x+Math.sin(angle)*.46,t.root.position.y+.83,t.z+Math.cos(angle)*.46)
+}
+function placeService(a,f,p){
+ if(f.owner!==a.id||dist(a.x,a.z,p)>1.45||B.Vector3.Distance(f.root.position,p)>.70)return false;
+ // The extended hand reaches the counter/table; release the real item upright
+ // on the surface with its rigid body restored. It remains movable by anyone.
+ f.root.position.copyFrom(p);f.root.rotationQuaternion.copyFrom(originQ());
+ f.holdVelocity=V();releaseHeld(f);a.hold=null;return true
+}
+function serveCustomer(waiter){
+ if(!service){
+  if(waiter.hold||waiter.grip||waiter.pulledBy)return false;
+  for(const c of people()){
+   if(c===waiter||c.id.startsWith('npc')||!c.seat||c.hard||!tableOfChair(c.seat)){waitingSince.delete(c.id);continue}
+   if(!waitingSince.has(c.id))waitingSince.set(c.id,elapsed);
+   if(elapsed-waitingSince.get(c.id)<2.2||(servedAt.get(c.id)||0)>elapsed)continue;
+   if(!stockFor(1)&&!stockFor(2))return false;
+   service={customer:c.id,chair:c.seat.i,table:tableOfChair(c.seat).i,phase:'approach',mask:0,item:-1,since:elapsed,until:elapsed+35};break
+  }
+  if(!service)return false
+ }
+ const c=orderCustomer(),t=orderTable(),chair=things[service.chair];
+ if(!c||c.seat!==chair||c.hard||!t||t.down||chair.down||dist(t.x,t.z,chair)>2.0||elapsed>service.until){finishService(c,waiter);return false}
+ waiter.mind.mode='service';let phase=service.phase,f=orderItem();
+ if(phase==='approach'||phase==='deliver'){
+  if(phase==='deliver'&&f?.owner!==waiter.id){finishService(c,waiter);return false}
+  const pos=servicePosition(waiter,t,chair,phase==='deliver');
+  if(!pos)return true;
+  if(!serviceWalk(waiter,...pos,.94,phase==='deliver'?.18:.30))return true;
+  waiter.yaw=Math.atan2(t.x-waiter.x,t.z-waiter.z);
+  if(phase==='approach'){waiter.yaw=Math.atan2(c.x-waiter.x,c.z-waiter.z);servicePhase('offer',15)}
+  else servicePhase('place',4);
+  return true
+ }
+ if(phase==='offer'){waiter.yaw=Math.atan2(c.x-waiter.x,c.z-waiter.z);return true}
+ if(phase==='stock'){
+  const bit=service.mask&1?1:2;
+  if(!stockReady(f,bit)){f=stockFor(bit);service.item=f?.i??-1}
+  if(!f){finishService(c,waiter);return false}
+  const p=f.root.position;
+  if(!serviceWalk(waiter,p.x,5.16,.96,.26))return true;
+  waiter.yaw=Math.atan2(p.x-waiter.x,p.z-waiter.z);
+  act(waiter,'grab',f);
+  if(f.owner===waiter.id)servicePhase(bit===1?'machine':'deliver',45);
+  return true
+ }
+ if(phase==='machine'){
+  if(f?.owner!==waiter.id){finishService(c,waiter);return false}
+  if(!serviceWalk(waiter,3.66,5.16,.88,.24))return true;
+  waiter.yaw=0;servicePhase('positionCup',4);return true
+ }
+ if(phase==='positionCup'){
+  if(f?.owner!==waiter.id){finishService(c,waiter);return false}
+  waiter.yaw=0;waiter.serviceReach=COFFEE_SPOT.add(V(.11,.12,0));
+  if(elapsed-service.since>.72&&placeService(waiter,f,COFFEE_SPOT)){servicePhase('brew',BREW_SECONDS+3)}
+  return true
+ }
+ if(phase==='brew'){
+  if(!f||f.used||f.owner||B.Vector3.Distance(f.root.position,COFFEE_SPOT)>.30){finishService(c,waiter);return false}
+  waiter.yaw=0;waiter.serviceReach=V(3.84,1.61,5.68);
+  f.liquid.fill=Math.max(f.liquid.fill,CUP.full*clamp((elapsed-service.since)/BREW_SECONDS,0,1));
+  if(elapsed-service.since>=BREW_SECONDS){act(waiter,'grab',f);if(f.owner===waiter.id)servicePhase('deliver',45)}
+  return true
+ }
+ if(phase==='place'){
+  if(!f||f.owner!==waiter.id){finishService(c,waiter);return false}
+  const p=tableSurface(t,waiter,f);
+  waiter.yaw=Math.atan2(p.x-waiter.x,p.z-waiter.z);waiter.serviceReach=p.add(f.kind==='coffee'?V(.10,.11,0):V(0,.07,0));
+  if(elapsed-service.since>.72&&placeService(waiter,f,p)){
+   service.mask&=~(f.kind==='coffee'?1:2);service.item=-1;
+   if(service.mask)servicePhase('stock',45);else finishService(c,waiter)
+  }
+  return true
+ }
+ return false
+}
+// A visible sweeping task consumes existing mess, not an instant global
+// reset. Dirty patches and fragments are bounded and await a free waiter.
+function clearMessAt(x,z){
+ for(let i=coffeeEffects.length-1;i>=0;i--){const d=coffeeEffects[i],p=d.mesh.position;
+  if(d.puddle&&!d.support&&p.y<.28&&Math.hypot(p.x-x,p.z-z)<.62){d.mesh.dispose();coffeeEffects.splice(i,1)}
+ }
+ for(let i=fragments.length-1;i>=0;i--){const f=fragments[i],p=f.shard.position;
+  if(f.still&&Math.hypot(p.x-x,p.z-z)<.62){f.shard.dispose();fragments.splice(i,1)}
+ }
+}
+function messNear(x,z){
+ return coffeeEffects.some(d=>d.puddle&&!d.support&&d.mesh.position.y<.28&&Math.hypot(d.mesh.position.x-x,d.mesh.position.z-z)<.45)||fragments.some(f=>f.still&&Math.hypot(f.shard.position.x-x,f.shard.position.z-z)<.45)
+}
+function cancelCleaning(a){if(!cleanJob&&!a.sweeping)return;cleanJob=null;a.sweeping=false;a.serviceReach=null;a.servicePath=null}
+function messTask(a){
+ if(a.hold||a.grip||a.pulledBy)return false;
+ if(!cleanJob){
+  if(elapsed<(a.mind.nextCleanScan||0))return false;
+  a.mind.nextCleanScan=elapsed+2.5+(Math.sin(elapsed*.7)+1)*1.6;
+  const spots=[];
+  for(const f of fragments)if(f.still&&dist(a.x,a.z,f.shard.position)<5.5){const p=f.shard.position;spots.push({x:p.x,z:p.z,score:dist(a.x,a.z,p)-1.9})}
+  for(const d of coffeeEffects)if(d.puddle&&!d.support&&d.mesh.position.y<.28&&dist(a.x,a.z,d.mesh.position)<5){const p=d.mesh.position;spots.push({x:p.x,z:p.z,score:dist(a.x,a.z,p)})}
+  spots.sort((a,b)=>a.score-b.score);
+  const p=spots[0];if(!p)return false;
+  cleanJob={x:p.x,z:p.z,phase:'approach',until:elapsed+22,start:elapsed}
+ }
+ const j=cleanJob;
+ if(elapsed>j.until||!messNear(j.x,j.z)){cancelCleaning(a);return false}
+ a.mind.mode='clean';
+ if(j.phase==='approach'){
+  const angle=Math.atan2(a.x-j.x,a.z-j.z),choices=[];
+  for(const offset of [0,.7,-.7,1.4,-1.4,Math.PI]){
+   const x=j.x+Math.sin(angle+offset)*.61,z=j.z+Math.cos(angle+offset)*.61;
+   if(servicePass(x,z,a))choices.push([x,z])
+  }
+  if(!choices.length)return true;
+  if(!serviceWalk(a,...choices[0],.75,.22))return true;
+  j.phase='sweep';j.start=elapsed;j.until=elapsed+3.5;return true
+ }
+ a.yaw=Math.atan2(j.x-a.x,j.z-a.z);a.wishX=a.wishZ=0;
+ const wave=Math.sin((elapsed-j.start)*Math.PI*3),side=V(Math.cos(a.yaw),0,-Math.sin(a.yaw));
+ a.serviceReach=V(a.x,j.z<.2?1.01:1.07,a.z).add(V(Math.sin(a.yaw)*.34,0,Math.cos(a.yaw)*.34)).add(side.scale(wave*.18));
+ a.sweeping=true;
+ if(elapsed-j.start>2.4){
+  clearMessAt(j.x,j.z);send('clean',{by:id,x:j.x,z:j.z});cancelCleaning(a);a.mind.nextCleanScan=elapsed+3.2;
+ }
+ return true
+}
+const broomRoot=new B.TransformNode('waiter broom',scene);
+rod('broom ash handle',V(0,.06,0),V(0,1.17,0),.017,'oak',broomRoot,false);
+box('broom wooden head',0,.045,0,.30,.065,.075,'oak',broomRoot,null,false);
+for(let i=0;i<5;i++)box('broom straw bristles',-.12+i*.06,.010,0,.055,.055,.071,'rattan',broomRoot,null,false);
+broomRoot.setEnabled(false);
+function poseBroom(){
+ const a=npcs.find(n=>n.waiter),job=ownerSim&&a?.sweeping&&cleanJob?.phase==='sweep'?[cleanJob.x,cleanJob.z]:!ownerSim?remoteSweep:null;
+ if(!a||!job||a.hard){broomRoot.setEnabled(false);return}
+ const hand=handPoint(a,1,false),side=V(Math.cos(a.yaw),0,-Math.sin(a.yaw));
+ const wave=Math.sin((ownerSim?elapsed:performance.now()/1000)*Math.PI*3);
+ const base=V(job[0],job[1]<.2?.079:.139,job[1]).add(side.scale(.19*wave));
+ const delta=hand.subtract(base),length=delta.length();
+ if(length<.1||length>1.85){broomRoot.setEnabled(false);return}
+ const axis=B.Vector3.Cross(V(0,1,0),delta.normalize()),dot=clamp(B.Vector3.Dot(V(0,1,0),delta.normalize()),-1,1);
+ broomRoot.position.copyFrom(base);broomRoot.rotationQuaternion=axis.lengthSquared()<.00001?originQ():Q.RotationAxis(axis.normalize(),Math.acos(dot));broomRoot.scaling.y=length/1.17;broomRoot.setEnabled(true)
+}
+// The waiter tidies physical furniture, not its stored transform. Only the
+// host calls this task. No occupied piece or live player's grip is overridden.
+function furnitureBusy(f,a){
+ if(!f.rb||!f.root.isEnabled()||f.pulledBy&&f.pulledBy!==a)return true;
+ return people().some(o=>o!==a&&(o.seat===f||o.grip?.target===f||dist(o.x,o.z,f)<.78&&Math.hypot(o.vx||0,o.vz||0)>.35||
+  f.table&&o.seat&&Math.hypot(o.seat.x-f.x,o.seat.z-f.z)<1.35));
+}
+function furnitureDisplaced(f){
+ return f.down||Math.hypot(f.x-f.home.x,f.z-f.home.z)>(f.table?.58:.40);
+}
+function cancelFurnitureTask(a){
+ if(!a.furnitureTask)return;
+ if(a.grip?.target===a.furnitureTask.f)letGo(a);
+ a.furnitureTask=null;a.wishX=a.wishZ=0;a.servicePath=null;a.serviceReach=null;
+ a.furnitureRetry=elapsed+4
+}
+function waiterFurnitureTask(a){
+ if(!a.waiter||a.hard||a.pulledBy||a.seat){cancelFurnitureTask(a);return false}
+ let task=a.furnitureTask;
+ if(task&&(furnitureBusy(task.f,a)||elapsed>task.deadline||a.hold&&!a.grip)){
+  cancelFurnitureTask(a);return false
+ }
+ if(!task){
+  if(elapsed<(a.furnitureRetry||0)||a.hold)return false;
+  // Leave active disturbances alone. Do not chase furniture mid-collision.
+  a.furnitureRetry=elapsed+2.2+(Math.sin(elapsed*.5)+1)*.6;
+  const f=pieces.filter(f=>dist(a.x,a.z,f)<5.4&&!furnitureBusy(f,a)&&furnitureDisplaced(f)&&
+   f.rb.getLinearVelocity().lengthSquared()<.15&&f.rb.getAngularVelocity().lengthSquared()<.4)
+   .sort((f,g)=>(dist(a.x,a.z,f)+(f.down?0:.8))-(dist(a.x,a.z,g)+(g.down?0:.8)))[0];
+  if(!f)return false;
+  task=a.furnitureTask={f,deadline:elapsed+32,grasped:false};
+ }
+ const f=task.f,p=f.root.position,q=f.root.rotationQuaternion;
+ a.mind&&(a.mind.mode='tidyFurniture');
+ const dx=f.home.x-p.x,dz=f.home.z-p.z,remaining=Math.hypot(dx,dz);
+ const up=V(0,1,0).applyRotationQuaternion(q),velocity=f.rb.getLinearVelocity();
+ if(up.y>.97&&remaining<(f.table?.36:.31)&&!task.settle){
+  task.settle=elapsed+2.6;letGo(a)
+ }
+ if(task.settle){
+  // Release the pulling hand and guide the piece upright as it settles.
+  // The waiter must remain beside it; never stabilize furniture remotely.
+  if(dist(a.x,a.z,f)>1.10||elapsed>=task.settle){cancelFurnitureTask(a);return false}
+  a.wishX=a.wishZ=0;a.yaw=Math.atan2(p.x-a.x,p.z-a.z);
+  a.serviceReach=pointOf(f,anchor(a,f));
+  const av=f.rb.getAngularVelocity(),axis=B.Vector3.Cross(up,V(0,1,0));
+  let yaw=0;
+  if(!f.table){const y=q.toEulerAngles().y,delta=(f.ang||0)-y;yaw=Math.atan2(Math.sin(delta),Math.cos(delta))}
+  axis.y=yaw*.22;
+  f.rb.applyAngularImpulse(axis.scale(f.mass*.32).subtract(av.scale(f.mass*.10)));
+  return true
+ }
+ // Stand on the home-facing side where possible, then visibly grip and
+ // walk backwards toward the desired position. Use existing route planning.
+ if(a.grip?.target!==f){
+  if(a.grip){cancelFurnitureTask(a);return false}
+  if(task.grasped){task.grasped=false;a.servicePath=null}
+  const angle=remaining>.25?Math.atan2(dx,dz):Math.atan2(a.x-p.x,a.z-p.z);
+  const radius=f.table?.86:.67;
+  let goal;
+  for(const offset of [0,.7,-.7,1.4,-1.4,Math.PI]){
+   const x=p.x+Math.sin(angle+offset)*radius,z=p.z+Math.cos(angle+offset)*radius;
+   if(servicePass(x,z,a)){goal=[x,z];break}
+  }
+  if(!goal){cancelFurnitureTask(a);return false}
+  const gap=Math.hypot(a.x-p.x,a.z-p.z);
+  if(gap>(f.table?1.04:.93)&&!serviceWalk(a,...goal,.95,.30))return true;
+  a.yaw=Math.atan2(p.x-a.x,p.z-a.z);a.wishX=a.wishZ=0;
+  catchObject(a,f);
+  if(a.grip?.target===f){
+   task.grasped=true;a.servicePath=null;
+   // Tipped furniture has a different accessible edge. Grasp a point on
+   // the highest reachable part, avoiding an invisible elevated hand.
+   if(up.y<.76){
+    const options=f.table?[V(.52,.76,0),V(-.52,.76,0),V(0,.76,.52),V(0,.76,-.52)]:[V(-.20,.98,-.235),V(.20,.98,-.235),V(-.20,.53,.19),V(.20,.53,.19)];
+    const hand=a.root.position.add(V(0,.95,0));
+    options.sort((v,w)=>B.Vector3.DistanceSquared(pointOf(f,v),hand)-B.Vector3.DistanceSquared(pointOf(f,w),hand));
+    a.grip.offset=options[0]
+   }
+  }
+  return true
+ }
+ // A controlled righting effort uses bounded rigid-body lifting and
+ // stabilizing impulses while the waiter holds the edge. Contact and friction remain active.
+ // No transform writes, body recreation, or disabling collisions.
+ a.wishX=a.wishZ=0;
+ const angular=f.rb.getAngularVelocity(),tilt=B.Vector3.Cross(up,V(0,1,0));
+ if(up.y<.97||!f.table){
+  if(up.y>.83&&!f.table){const y=q.toEulerAngles().y,delta=(f.ang||0)-y;tilt.y=.25*Math.atan2(Math.sin(delta),Math.cos(delta))}
+  if(tilt.lengthSquared()<.0001&&up.y<0)tilt.set(Math.cos(a.yaw),0,-Math.sin(a.yaw));
+  const spin=tilt.scale(f.mass*.55).subtract(angular.scale(f.mass*.12));
+  if(spin.length()>f.mass*.65)spin.normalize().scaleInPlace(f.mass*.65);
+  f.rb.applyAngularImpulse(spin);
+  if(up.y<.82&&velocity.y<.45){
+   const lift=V(0,f.mass*.76,0);
+   f.rb.applyImpulse(lift,p.add(up.scale(f.table?.39:.40)))
+  }
+ }
+ if(up.y>.91&&remaining>.20){
+  // Don't drag furniture through customers; if someone blocks its way,
+  // leave it alone and allow a later retry.
+  const dir=V(dx/remaining,0,dz/remaining),step=p.add(dir.scale(Math.min(.48,remaining)));
+  if(people().some(o=>o!==a&&Math.hypot(o.x-step.x,o.z-step.z)<(f.table?.81:.59))||
+     !pass(step.x,step.z)){cancelFurnitureTask(a);return false}
+  const pull=dir.scale(Math.min(.88,remaining*2)).subtract(V(velocity.x,0,velocity.z)).scale(f.mass*1.45);
+  if(pull.length()>f.mass*1.23)pull.normalize().scaleInPlace(f.mass*1.23);
+  // Work along the floor, with capped extra help against static friction.
+  const center=p.add(up.scale(f.table?.40:.42));
+  f.rb.applyImpulse(pull,center);
+  const goalX=step.x+dir.x*(f.table?.83:.65),goalZ=step.z+dir.z*(f.table?.83:.65);
+  if(pass(goalX,goalZ)){
+   const ax=goalX-a.x,az=goalZ-a.z,d=Math.hypot(ax,az);
+   if(d>.20){a.wishX=ax/d*.70;a.wishZ=az/d*.70}
+  }
+ }
+ return true
+}
 function think(a,i){
  const mind=a.mind??={next:0,until:elapsed+9+i*7,route:0,seen:new Map(),mode:'rest'}
- if(a.hard){mind.mode='fallen';mind.next=0;a.wishX=a.wishZ=0;return}
+ if(a.hard){if(a.waiter){cancelCleaning(a);cancelFurnitureTask(a)}a.serviceReach=null;mind.mode='fallen';mind.next=0;a.wishX=a.wishZ=0;return}
  if(elapsed<mind.next)return
  mind.next=elapsed+.17+i*.018
  a.wishX=a.wishZ=0
  if(a.pulledBy){
+  if(a.waiter){cancelCleaning(a);cancelFurnitureTask(a)}
   const other=a.pulledBy
   if(mind.mode!=='struggle'){mind.escape=elapsed+.95+i*.23;mind.mode='struggle'}
   if(elapsed>mind.escape)act(a,'escape')
@@ -2019,19 +2394,19 @@ function think(a,i){
   if(d<4.3&&(o.hard||o.pulledBy))incident=o
  }
  for(const f of pieces){
-  if(f.down&&!mind.seen.has(f)&&dist(a.x,a.z,f)<4){mind.seen.set(f,true);incident=f}
+  if(f.down&&f!==a.furnitureTask?.f&&!mind.seen.has(f)&&dist(a.x,a.z,f)<4){mind.seen.set(f,true);incident=f}
   if(!f.down)mind.seen.delete(f)
-  if(f.pulledBy&&dist(a.x,a.z,f)<1.55)danger=f
+  if(f.pulledBy&&f.pulledBy!==a&&dist(a.x,a.z,f)<1.55)danger=f
  }
  if(danger&&!a.seat){
-  mind.mode='dodge'
+  if(a.waiter){cancelCleaning(a);cancelFurnitureTask(a)}a.serviceReach=null;mind.mode='dodge'
   const side=a.x>=danger.x?1:-1
   approach(a,a.x+side*1.4,a.z+(a.z>danger.z?.7:-.7),1.48)
   return
  }
  if(incident&&mind.reactAfter!==undefined&&elapsed<mind.reactAfter)incident=null
  if(incident){
-  mind.look=incident;mind.until=elapsed+(a.waiter?2.9:1.65);mind.reactAfter=elapsed+5
+  if(a.waiter){cancelCleaning(a);cancelFurnitureTask(a)}a.serviceReach=null;mind.look=incident;mind.until=elapsed+(a.waiter?2.9:1.65);mind.reactAfter=elapsed+5
   mind.mode='inspect'
   if(a.seat&&dist(a.x,a.z,incident)<2.7)stand(a)
  }
@@ -2043,16 +2418,34 @@ function think(a,i){
  }
  if(mind.mode==='inspect'&&a.seat){mind.mode='rest';mind.until=elapsed+5}
  if(a.waiter){
+  if(service||(stockFor(1)||stockFor(2))&&people().some(c=>c!==a&&!c.id.startsWith('npc')&&c.seat&&!c.hard&&tableOfChair(c.seat)&&(servedAt.get(c.id)||0)<=elapsed)){cancelCleaning(a);cancelFurnitureTask(a);if(serveCustomer(a))return}
+  if(a.furnitureTask&&waiterFurnitureTask(a))return
+  if(messTask(a))return
+  if(waiterFurnitureTask(a))return
   mind.arriveBy??=elapsed+10
   if(a.hold){
-   mind.mode='return'
-   if(approach(a,2.3,5.07,.86,.48)||elapsed>mind.deliverBy){
-    a.yaw=0;act(a,'drop');mind.cleanAfter=elapsed+5
+   mind.mode='return';
+   const item=heldProp(a);
+   if(!item){act(a,'drop');return}
+   if(!mind.returnPlace||props.some(p=>p!==item&&!p.used&&!p.owner&&B.Vector3.DistanceSquared(p.root.position,mind.returnPlace)<.045)){
+    const slots=[];for(const z of [5.51,5.93,6.36])for(const x of [1.31,1.65,1.99,2.33,2.67,3.01,3.35,4.28,4.53]){
+     const p=V(x,1.42-(item.kind==='coffee'?.035:0),z);
+     if(!props.some(o=>o!==item&&!o.used&&!o.owner&&B.Vector3.DistanceSquared(o.root.position,p)<.068))slots.push(p)
+    }
+    mind.returnPlace=slots[0]||null;mind.returnSince=0
    }
+   const p=mind.returnPlace;
+   if(p&&serviceWalk(a,p.x,5.13,.80,.25)){
+    a.yaw=Math.atan2(p.x-a.x,p.z-a.z);a.serviceReach=p.add(V(item.kind==='coffee'?.1:0,.10,0));
+    mind.returnSince||=elapsed;
+    if(elapsed-mind.returnSince>.68&&placeService(a,item,p)){mind.cleanAfter=elapsed+4;mind.returnPlace=null;mind.returnSince=0;a.serviceReach=null}
+   }
+   if(elapsed>(mind.deliverBy||elapsed+1)&&a.hold){act(a,'drop');a.serviceReach=null;mind.cleanAfter=elapsed+5;mind.returnPlace=null}
    return
   }
   if(elapsed>(mind.cleanAfter||0)){
    const spill=props.find(p=>!p.used&&!p.owner&&!p.pulledBy&&['coffee','spoon','paper','croissant'].includes(p.kind)&&p.root.position.y<.33&&p.rb&&p.rb.getLinearVelocity().lengthSquared()<.1&&dist(a.x,a.z,p.root.position)<5)
+     ||props.find(p=>p.kind==='coffee'&&!p.used&&!p.owner&&p.rb&&p.liquid.fill<.035&&p.root.position.z<5.3&&p.root.position.y>.65&&p.root.position.y<1.3&&dist(a.x,a.z,p.root.position)<4.3&&tables.some(t=>!t.down&&dist(t.x,t.z,p.root.position)<.58&&!people().some(o=>o.seat&&tableOfChair(o.seat)===t||o!==a&&dist(t.x,t.z,o)<1.45)))
    if(spill){
     if(mind.spill!==spill){mind.spill=spill;mind.giveUp=elapsed+7}
     mind.mode='tidy'
@@ -2089,6 +2482,7 @@ function think(a,i){
  }else{mind.chair=null;mind.mode='wander';mind.until=elapsed+6}
 }
 
+const espressoStream=cyl('espresso flowing into cup',3.66,1.584,5.77,.011,.05,.011,'coffee',null,null,false);espressoStream.setEnabled(false);
 function tickWorld(dt,now){
  syncAuthority()
  if(ownerSim){
@@ -2101,10 +2495,12 @@ function tickWorld(dt,now){
   for(const f of things){smooth(f,k);if(f.i<15)locate(f)}
   for(const a of people()){smooth(a,k);const hip=a.root.position.add(V(0,.88,0).applyRotationQuaternion(a.root.rotationQuaternion));a.x=hip.x;a.z=hip.z}
  }
+ espressoStream.setEnabled(service?.phase==='brew'&&!npcs.find(n=>n.waiter)?.hard);
  updateChips(dt);coffeeEffectsTick(dt)
  const actors=people();
  for(const f of pieces)f.shade.position.set(f.x,f.z<.2?.076:.137,f.z)
  for(const a of actors)pose(a,dt)
+ poseBroom();
  for(const f of props){
   const a=f.owner&&actors.find(o=>o.id===f.owner);
   if(a&&!f.used)heldVisual(f,a);
@@ -2119,10 +2515,10 @@ function tickWorld(dt,now){
   if(forceFullFrame||seq%15===0||str!==f.prev){objects.push(row);f.prev=str}
  }
  forceFullFrame=false
- send('frame',{by:id,start,seq:++seq,objects,actors:people().map(a=>[a.id,...pack(a),a.yaw,a.vx,a.vz,+!!a.hard,a.seat?.i??-1,a.hold,a.links?a.parts.flatMap(l=>(l.rotationQuaternion||originQ()).asArray().map(n=>+n.toFixed(3))):null,+!!a.settled,+!!a.pulledBy,a.use||null,Math.round((a.usePose||0)*1000),Math.round((a.sipAngle||0)*1000)])})
+ send('frame',{by:id,start,seq:++seq,objects,service:service?{...service,remaining:Math.max(0,service.until-elapsed),age:Math.max(0,elapsed-service.since)}:null,sweep:cleanJob?.phase==='sweep'?[cleanJob.x,cleanJob.z]:null,actors:people().map(a=>[a.id,...pack(a),a.yaw,a.vx,a.vz,+!!a.hard,a.seat?.i??-1,a.hold,a.links?a.parts.flatMap(l=>(l.rotationQuaternion||originQ()).asArray().map(n=>+n.toFixed(3))):null,+!!a.settled,+!!a.pulledBy,a.use||null,Math.round((a.usePose||0)*1000),Math.round((a.sipAngle||0)*1000)])})
 }
 
-function reset(){cancelInput();clearSelection();focus=null;lastView=0;moveId=null;joy={x:0,y:0};fingers.clear();angle=camYaw=0;elevation=pitch=.27;resetRoom();spawned=false;remote.forEach(a=>a.root.dispose());remote.clear();start=0;forceFullFrame=false;lastNet=0;lastState=0}
+function reset(){broomRoot.setEnabled(false);espressoStream.setEnabled(false);$('serviceActions').hidden=true;cancelInput();clearSelection();focus=null;lastView=0;moveId=null;joy={x:0,y:0};fingers.clear();angle=camYaw=0;elevation=pitch=.27;resetRoom();spawned=false;remote.forEach(a=>a.root.dispose());remote.clear();start=0;forceFullFrame=false;lastNet=0;lastState=0}
 function begin(code=PUBLIC_CAFE){if(!ready||playing)return;players=[];host='';room=code;id=crypto.randomUUID();reset();let style=parseInt(id.slice(0,3),16)%9;local.root.dispose();Object.assign(local,actor(id,style,...spawn[0]));local.root.setEnabled(true);camYaw=0;playing=true;$('menu').hidden=true;$('hud').hidden=false;cafeAudio?.start();connect()}
 function back(){cafeAudio?.stop();playing=false;online=false;const old=channel;channel=null;if(old&&client)client.removeChannel(old);reset();local.root.setEnabled(false);$('hud').hidden=true;$('menu').hidden=false;$('status').textContent='';joy={x:0,y:0};keys={}}
 function fail(msg){back();$('status').textContent=msg}
@@ -2175,7 +2571,10 @@ function useAction(){
  else if(held?.kind==='coffee'&&held.liquid.fill>.001)request('drink',held)
 }
 $('seatAction').onclick=seatAction;$('useAction').onclick=useAction;
+for(const [button,op] of [['orderCoffee','orderCoffee'],['orderCroissant','orderCroissant'],['orderBoth','orderBoth']])$(button).onclick=()=>request(op);
 function contextualActions(){
+ const options=orderMask(local),serviceBar=$('serviceActions');
+ $('orderCoffee').hidden=!(options&1);$('orderCroissant').hidden=!(options&2);$('orderBoth').hidden=options!==3;serviceBar.hidden=!options;
  const seatButton=$('seatAction'),useButton=$('useAction'),grab=$('grab'),bar=$('actions')
  const eligible=eligibleNearby();
  if(tapped&&!eligible.some(({f})=>f===tapped))tapped=null;
@@ -2202,7 +2601,7 @@ function cancelInput(){
 const fingers=new Map()
 if($('look').style){$('look').style.width='55%';$('look').style.height='100%';$('leave').style.zIndex='2'}
 let pitch=.27,angle=0,elevation=.27,lookId=null
-const CAMERA_RANGE=5.15;
+const CAMERA_RANGE=4.78;
 const pad=$('look'),stick=$('move')
 if(stick.style)stick.style.height='100%'
 for(const zone of [stick,pad]){
@@ -2262,6 +2661,129 @@ window.addEventListener('keydown',e=>{
 })
 window.addEventListener('keyup',e=>delete keys[e.code])
 window.addEventListener('blur',cancelInput)
+// A small flock is cosmetic, local to each client: no physics bodies, network
+// messages, audio or interaction targets. Six vertex-coloured mesh batches per bird.
+const pigeons=[];
+let pigeonSeed=2079;
+function birdRandom(){pigeonSeed=(Math.imul(pigeonSeed,1664525)+1013904223)>>>0;return pigeonSeed/4294967296}
+function makePigeon(x,z,i){
+ const root=new B.TransformNode('pigeon '+i,scene),body=new B.TransformNode('pigeon body pivot',scene);
+ body.parent=root;
+ const grey=i===1?'pigeonPale':'pigeonGrey',dark=i===2?'pigeonDark':'pigeonFeather';
+ sph('pigeon breast',0,.178,.034,.157,.18,.235,grey,body);
+ sph('pigeon back',0,.168,-.053,.152,.143,.25,grey,body);
+ patch('pigeon tail',[[0,.142,-.085],[-.057,.111,-.255],[.057,.111,-.255]],dark,body);
+ // Narrow dark tail bar and rounded tail volume, as on rock doves.
+ sph('pigeon tail feathers',0,.129,-.184,.116,.033,.147,dark,body,V(.17,0,0));
+ combine(body);
+ const head=new B.TransformNode('pigeon neck pivot',scene);head.parent=body;head.position.set(0,.206,.087);
+ sph('iridescent neck',0,.026,.001,.098,.126,.103,'pigeonGreen',head,V(-.15,0,0));
+ sph('pigeon throat',0,.040,.023,.092,.081,.085,'pigeonViolet',head);
+ sph('pigeon head',0,.091,.013,.101,.102,.112,grey,head);
+ sph('dark pointed bill',0,.076,.081,.029,.029,.062,'pigeonBeak',head);
+ sph('white cere',0,.09,.068,.032,.019,.021,'pigeonCere',head);
+ for(const side of [-1,1]){
+  sph('amber iris',side*.046,.101,.044,.014,.021,.023,'pigeonEye',head);
+  sph('black pupil',side*.052,.101,.047,.009,.012,.012,'pigeonBeak',head)
+ }
+ combine(head);
+ const wings=[],legs=[];
+ for(const side of [-1,1]){
+  const wing=new B.TransformNode('pigeon wing pivot',scene);wing.parent=body;wing.position.set(side*.057,.213,.049);
+  // The wing blade is sculpted with a downward folded shoulder. Its
+  // feather bars remain attached when the wing opens in a brief flutter.
+  sph('folded pigeon wing',side*.047,-.032,-.07,.11,.054,.225,grey,wing,V(.06,0,side*.3));
+  sph('pigeon primary feathers',side*.071,-.037,-.11,.123,.040,.168,dark,wing,V(.05,0,side*.20));
+  for(let j=0;j<2;j++)sph('pigeon wing bar',side*.077,-.004,-.045-j*.053,.097,.026,.023,'pigeonFeather',wing,V(0,-side*.34,side*.18));
+  combine(wing); wings.push(wing);
+  const leg=new B.TransformNode('pigeon foot pivot',scene);leg.parent=root;leg.position.set(side*.035,.121,.01);
+  rod('pigeon pink tarsus',V(0,0,0),V(0,-.105,.015),.008,'pigeonFoot',leg);
+  for(const toe of [-1,0,1])rod('pigeon toe',V(0,-.105,.015),V(toe*.015,-.11,.047),.0046,'pigeonFoot',leg);
+  combine(leg);legs.push(leg)
+ }
+ root.position.set(x,.07,z);root.scaling.setAll(i===1?1.03:.96+i*.02);
+ const bird={root,body,head,wings,legs,mode:'idle',time:.2+i*.42,yaw:i*2.4,turn:i*2.4,gait:0,peck:0,speed:0};
+ pigeons.push(bird);return bird
+}
+mat('pigeonGrey','#727d83');mat('pigeonPale','#9da4a5');mat('pigeonDark','#566169');
+mat('pigeonFeather','#333e45');mat('pigeonGreen','#486963');mat('pigeonViolet','#685e72');
+mat('pigeonBeak','#343936');mat('pigeonCere','#cfcbbe');mat('pigeonEye','#b86a37');mat('pigeonFoot','#a36f69');
+makePigeon(-1.85,-4.76,0);makePigeon(-.94,-5.07,1);makePigeon(.26,-4.65,2);
+function birdClear(x,z,b){
+ // Stay on the terrace pavement, avoiding bollards, fixed surroundings
+ // and the current location of movable pieces (not their spawn points).
+ if(x< -8.25||x>8.25||z>-.72||z< -5.46)return false;
+ if(colliders.some(o=>Math.abs(x-o.x)<o.w*.5+.13&&Math.abs(z-o.z)<o.d*.5+.13))return false;
+ if([-4.1,4.1].some(px=>Math.abs(x-px)<.50&&Math.abs(z+4.25)<.32))return false;
+ if(pieces.some(o=>Math.hypot(x-o.root.position.x,z-o.root.position.z)<(o.table?.69:.40)))return false;
+ return !pigeons.some(p=>p!==b&&Math.hypot(x-p.root.position.x,z-p.root.position.z)<.32);
+}
+function birdRoute(b,desired,distance){
+ const p=b.root.position;
+ for(const r of [0,.65,-.65,1.3,-1.3,2.0,-2.0,Math.PI]){
+  const a=desired+r,dx=Math.sin(a)*distance,dz=Math.cos(a)*distance;
+  if([.35,.7,1].every(t=>birdClear(p.x+dx*t,p.z+dz*t,b)))return [a,p.x+dx,p.z+dz]
+ }
+ return null
+}
+function tickPigeons(dt){
+ for(const b of pigeons){
+  const p=b.root.position;
+  b.time-=dt;
+  let threat=null,near=1.05;
+  if(b.mode!=='flutter'){
+   for(const a of people()){
+    if(!a.root.isEnabled())continue;
+    const d=Math.hypot(a.root.position.x-p.x,a.root.position.z-p.z);
+    if(d<near){near=d;threat=a.root.position}
+   }
+   if(threat){
+    const route=birdRoute(b,Math.atan2(p.x-threat.x,p.z-threat.z),1.6);
+    if(route){
+     b.mode='flutter';b.time=1.22;b.turn=route[0];b.fromX=p.x;b.fromZ=p.z;b.toX=route[1];b.toZ=route[2];b.speed=0
+    }
+   }
+  }
+  if(b.time<=0){
+   if(b.mode==='flutter'){p.set(b.toX,.07,b.toZ);b.mode='idle';b.time=.8+birdRandom()}
+   else if(b.mode==='idle'&&birdRandom()<.63){b.mode='peck';b.time=.9+birdRandom()*1.2;b.gait=0}
+   else{
+    const route=birdRoute(b,b.yaw+(birdRandom()-.5)*3,.4+birdRandom()*.6);
+    if(route){b.turn=route[0];b.mode='walk';b.time=1.5+birdRandom()}
+    else {b.mode='idle';b.time=.4+birdRandom()}
+   }
+  }
+  b.yaw+=Math.atan2(Math.sin(b.turn-b.yaw),Math.cos(b.turn-b.yaw))*Math.min(1,dt*7);
+  b.root.rotation.y=b.yaw;
+  let pitch=0,headBob=0,flap=0;
+  if(b.mode==='flutter'){
+   const t=clamp(1-b.time/1.22,0,1);
+   p.x=b.fromX+(b.toX-b.fromX)*t;p.z=b.fromZ+(b.toZ-b.fromZ)*t;
+   p.y=.07+.83*Math.sin(t*Math.PI);
+   flap=Math.sin(t*Math.PI)*(.48+Math.sin(t*25*Math.PI)*.57);pitch=-.10*Math.cos(t*Math.PI);
+  }else{
+   p.y=.07;
+   b.speed+=(b.mode==='walk'?.44-b.speed:-b.speed)*Math.min(1,dt*9);
+   if(b.mode==='walk'){
+    const nx=p.x+Math.sin(b.yaw)*b.speed*dt,nz=p.z+Math.cos(b.yaw)*b.speed*dt;
+    if(birdClear(nx,nz,b)){p.x=nx;p.z=nz;b.gait+=dt*12;headBob=.022*Math.sin(b.gait*2)}
+    else{b.mode='idle';b.time=.25;b.speed=0}
+   }
+  }
+  b.peck+=(b.mode==='peck'?1-b.peck:-b.peck)*Math.min(1,dt*8);
+  const dip=b.peck*Math.max(0,Math.cos(b.time*8))*.95;
+  b.body.rotation.x=pitch+dip*.18;
+  b.head.rotation.x=dip;
+  b.head.position.z=.087+headBob+.04*dip;
+  b.head.position.y=.206-.10*dip;
+  b.body.position.y=.006*Math.abs(Math.sin(b.gait))*Math.min(1,b.speed*3);
+  for(let i=0;i<2;i++){
+   const sign=i===0?-1:1;
+   b.wings[i].rotation.z=sign*(-.12+flap*2.15);
+   b.legs[i].rotation.x=b.mode==='flutter'?.65:Math.sin(b.gait+Math.PI*i)*Math.min(.65,b.speed*1.6)
+  }
+ }
+}
 function setText(id,text){const el=$(id);if(el.textContent!==text)el.textContent=text}
 function update(dt,now){if(!playing){fadeScreens(null,0);camera.position.set(4.7,1.8,-7.4);camera.setTarget(V(-1.2,1.6,.1));for(let a of npcs)pose(a,dt);return}
 {let x=joy.x+(keys.KeyD||keys.ArrowRight?1:0)-(keys.KeyA||keys.ArrowLeft?1:0),z=-joy.y+(keys.KeyW||keys.ArrowUp?1:0)-(keys.KeyS||keys.ArrowDown?1:0),l=Math.max(1,Math.hypot(x,z));x/=l;z/=l;let dx=x*Math.cos(angle)+z*Math.sin(angle),dz=z*Math.cos(angle)-x*Math.sin(angle);local.wishX=dx*2.2;local.wishZ=dz*2.2;if(Math.hypot(dx,dz)>.13)local.yaw=Math.atan2(dx,dz)
@@ -2269,6 +2791,7 @@ tickWorld(dt,now)
 contextualActions()
 }
 
+tickPigeons(dt);
 orbit(lastView?Math.min(.14,(now-lastView)/1000):dt);lastView=now
 cafeAudio?.update(now,local,people(),things,angle)
 

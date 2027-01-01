@@ -25,3 +25,5 @@ html,body,#view,#hud,#menu,button{-webkit-user-select:none;user-select:none;-web
 #stage.tiny .paper small{font-size:10px;margin-top:3px}
 #leave{top:max(10px,env(safe-area-inset-top))}
 #actions{max-width:calc(100% - 16px);flex-wrap:wrap;justify-content:flex-end}
+
+#serviceActions{position:absolute;bottom:calc(max(14px,env(safe-area-inset-bottom)) + 55px);right:max(14px,env(safe-area-inset-right));display:flex;flex-wrap:wrap;align-items:center;gap:5px;padding:4px 5px;background:#261e18bd;border:1px solid #a68b657a;border-radius:4px;pointer-events:auto;max-width:calc(100% - 16px);z-index:3;color:#f4e6c9;font:15px Georgia,serif}#serviceActions[hidden],#serviceActions button[hidden]{display:none!important}#serviceActions button{min-height:40px;padding:8px 10px;background:#30251ee0;font:14px Georgia,serif}#serviceActions span{padding:0 3px}.paper h1{margin-bottom:12px}
