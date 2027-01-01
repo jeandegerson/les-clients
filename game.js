@@ -1,6 +1,7 @@
 'use strict';
 const B=window.BABYLON,$=id=>document.getElementById(id);
 const cafeAudio=window.CafeAudio?.create();
+const mobileLight=!!(window.matchMedia?.('(pointer: coarse)')?.matches||window.navigator?.maxTouchPoints>0);
 if(!B){$('status').textContent='3D engine could not load. Please reload.';throw Error('Babylon unavailable')}
 const V=(x=0,y=0,z=0)=>new B.Vector3(x,y,z),canvas=$('view');
 let engine;try{engine=new B.Engine(canvas,false,{preserveDrawingBuffer:false,stencil:false,antialias:false,powerPreference:'low-power',doNotHandleContextLost:false})}catch(error){$('status').textContent='WebGL is unavailable here. Open this game in Safari or another WebGL-enabled browser.';$('enter').disabled=true;throw error}
@@ -143,7 +144,7 @@ function worldUV(mesh,scale,tile){
  mesh.setVerticesData(B.VertexBuffer.UVKind,uv)
 }
 function mesh(type,n,p,s,m,parent=null,rot=null,stat=true){
- let a=type==='cyl'?B.MeshBuilder.CreateCylinder(n,{diameterTop:1,diameterBottom:1,height:1,tessellation:12},scene):type==='sphere'?B.MeshBuilder.CreateSphere(n,{diameter:1,segments:8},scene):B.MeshBuilder.CreateBox(n,{size:1},scene);
+ let a=type==='cyl'?B.MeshBuilder.CreateCylinder(n,{diameterTop:1,diameterBottom:1,height:1,tessellation:mobileLight&&Math.max(s.x,s.z)<.38?8:12},scene):type==='sphere'?B.MeshBuilder.CreateSphere(n,{diameter:1,segments:mobileLight&&Math.max(s.x,s.y,s.z)<.45?5:8},scene):B.MeshBuilder.CreateBox(n,{size:1},scene);
  a.position.copyFrom(p);a.scaling.copyFrom(s);if(rot)a.rotation.copyFrom(rot);a.material=mats[m]||m;
  if(type==='box'&&a.material.worldTile)worldUV(a,s,a.material.worldTile);
  if(parent)a.parent=parent;a.isPickable=false;if(stat&&!parent)staticMeshes.push(a);return a
@@ -177,7 +178,7 @@ function patch(n,points,m,parent=null,stat=true){
 }
 function rod(n,a,b,r,m,parent=null,stat=true){
  const delta=b.subtract(a),length=delta.length(),dir=delta.scale(1/Math.max(.0001,length)),axis=B.Vector3.Cross(V(0,1,0),dir),dot=Math.max(-1,Math.min(1,dir.y));
- const o=B.MeshBuilder.CreateCylinder(n,{diameter:2*r,height:length,tessellation:6,cap:B.Mesh.NO_CAP},scene);
+ const o=B.MeshBuilder.CreateCylinder(n,{diameter:2*r,height:length,tessellation:mobileLight&&r<=.025&&!parent?4:6,cap:B.Mesh.NO_CAP},scene);
  o.position.set((a.x+b.x)/2,(a.y+b.y)/2,(a.z+b.z)/2);o.material=mats[m];o.parent=parent;o.isPickable=false;if(stat&&!parent)staticMeshes.push(o);
  o.rotationQuaternion=axis.lengthSquared()<.000001?(dot<0?B.Quaternion.RotationAxis(V(1,0,0),Math.PI):B.Quaternion.Identity()):B.Quaternion.RotationAxis(axis.normalize(),Math.acos(dot));return o
 }
@@ -364,12 +365,12 @@ function cupShell(root){
  return visualSurface('open porcelain cup',pos,idx,uv,'white',root)
 }
 function coffeeVolume(n,h){
- let sum=0;
- for(const [x,z,b] of cupColumns){
-  const d=h-n.x*x-n.z*z,l=CUP.top-b;
-  if(Math.abs(n.y)<.0001){if(d>=0)sum+=l;continue}
-  const y=d/n.y;
-  sum+=n.y>0?Math.max(0,Math.min(l,y-b)):Math.max(0,Math.min(l,CUP.top-y))
+ let sum=0;const nx=n.x,ny=n.y,nz=n.z,flat=Math.abs(ny)<.0001,inv=flat?0:1/ny;
+ for(let i=0;i<cupColumns.length;i++){
+  const c=cupColumns[i],b=c[2],d=h-nx*c[0]-nz*c[1],l=CUP.top-b;
+  if(flat){if(d>=0)sum+=l;continue}
+  const y=d*inv;
+  sum+=ny>0?Math.max(0,Math.min(l,y-b)):Math.max(0,Math.min(l,CUP.top-y))
  }
  return sum/cupVolume
 }
@@ -418,7 +419,7 @@ function coffeeInit(f){
 }
 function coffeeReset(f){
  if(!f.liquid)return;
- Object.assign(f.liquid,{fill:CUP.full,prevFill:-1,lastEffect:-1,budget:0,v:V(),slosh:V(),n:V(0,1,0)});coffeeUpdate(f,0,true)
+ Object.assign(f.liquid,{fill:CUP.full,prevFill:-1,lastEffect:-1,budget:0,v:V(),slosh:V(),n:V(0,1,0),capacityNormal:null});coffeeUpdate(f,0,true)
 }
 function coffeeNormal(f){
  const q=f.root.rotationQuaternion||B.Quaternion.Identity(),l=f.liquid;
@@ -452,7 +453,7 @@ function coffeeEffectsTick(dt){
  }
 }
 function coffeeStep(f,dt){
- const l=f.liquid;if(!l||f.used)return;
+ const l=f.liquid;if(!l||f.used||l.fill<=0)return;
  const velocity=f.rb?f.rb.getLinearVelocity():V();
  // Bounded, damped acceleration wave gives a little lean from being carried,
  // but the surface returns to true horizontal as the cup settles.
@@ -461,7 +462,12 @@ function coffeeStep(f,dt){
  l.slosh.x+=(Math.max(-4,Math.min(4,accel.x))-l.slosh.x)*k;l.slosh.z+=(Math.max(-4,Math.min(4,accel.z))-l.slosh.z)*k;
  const n=coffeeNormal(f);l.n.copyFrom(n);
  if(l.fill<=0||n.y>.9998)return;
- const capacity=coffeeVolume(n,coffeeRim(n).h);
+ // Stable cups reuse the capacity; keep an extremely small angular
+ // tolerance so the actual overflow rule remains unchanged.
+ if(!l.capacityNormal||B.Vector3.DistanceSquared(n,l.capacityNormal)>1e-10){
+  l.capacityNormal=n.clone();l.capacity=coffeeVolume(n,coffeeRim(n).h)
+ }
+ const capacity=l.capacity;
  if(l.fill>capacity+.001){
   const excess=l.fill-capacity,loss=Math.min(excess,dt*(.14+3*excess));
   l.fill=Math.max(0,l.fill-loss);if(l.fill<.001)l.fill=0;coffeeDrip(f,loss)
@@ -469,9 +475,10 @@ function coffeeStep(f,dt){
 }
 function coffeeUpdate(f,dt,force=false){
  const l=f.liquid;if(!l)return;
+ const visible=!f.used&&l.fill>.001;
+ if(l.mesh.isEnabled()!==visible)l.mesh.setEnabled(visible);
+ if(!visible)return;
  const n=coffeeNormal(f);
- l.mesh.setEnabled(!f.used&&l.fill>.001);
- if(f.used||l.fill<=.001)return;
  if(!force&&Math.abs(l.prevFill-l.fill)<.0003&&B.Vector3.DistanceSquared(l.prevNormal,n)<.00004)return;
  l.prevFill=l.fill;l.prevNormal.copyFrom(n);
  // Intersect the liquid plane with the convex, tapered vessel; no ellipse
@@ -727,6 +734,17 @@ function combine(node){
 function actor(id,style,x,z,waiter=false){
  const a={id,style,x,z,jx:0,jz:0,inX:0,inZ:0,lastShock:-1,noSit:0,stagger:0,yaw:0,vx:0,vz:0,walk:0,pose:'stand',hold:null,waiter,tx:x,tz:z,tYaw:0};
  const root=new B.TransformNode('person',scene);a.root=root;const body=new B.TransformNode('body',scene);body.parent=root;a.body=body;a.shade=shadow(0,0,.77,.62,root);
+ if(humanModels?.ready){
+  a.head=new B.TransformNode('neck',scene);a.head.parent=body;a.head.position.y=1.53;
+  a.fore=[];a.arms=[];a.legs=[];a.shins=[];
+  for(const side of [-1,1]){
+   const arm=new B.TransformNode('arm',scene);arm.parent=body;arm.position.set(side*.235,1.39,0);a.arms.push(arm);
+   const fore=new B.TransformNode('elbow',scene);fore.parent=arm;fore.position.y=-.35;a.fore.push(fore);
+   const leg=new B.TransformNode('leg',scene);leg.parent=body;leg.position.set(side*.104,.88,0);a.legs.push(leg);
+   const shin=new B.TransformNode('shin',scene);shin.parent=leg;shin.position.y=-.37;a.shins.push(shin);
+  }
+  a.parts=[a.head,...a.arms,...a.fore,...a.legs,...a.shins];root.position.set(x,.12,z);humanModels.apply(a);return a
+ }
  const coat=waiter?'vest':'coat'+(style%cloth.length),sk='skin'+(style%skin.length),trousers=waiter?'pantsdark':'pants';
  const lean=style%3===0?.95:1;
  // Tailored torso: hips, waist, rib cage, shoulder slope. Subtle side seams.
@@ -1583,7 +1601,7 @@ function locate(f){
 
 function pass(x,z){if(x< -4.75||x>4.75||z< -5.3||z>7.03)return false;return !colliders.some(c=>Math.abs(x-c.x)<c.w/2+.21&&Math.abs(z-c.z)<c.d/2+.21)}
 function advance(a,dx,dz){if(pass(a.x+dx,a.z))a.x+=dx;if(pass(a.x,a.z+dz))a.z+=dz}
-const PUBLIC_CAFE='CAFE', CHANNEL_PREFIX='we-are-still-alive-cafe-v013:';
+const PUBLIC_CAFE='CAFE', CHANNEL_PREFIX='we-are-still-alive-cafe-v014:';
 let playing=false,room='',channel=null,client=null,online=false,players=[],host='',id='',start=0,roundEnd=0,ended=false,held=null,selected=null,camYaw=0,zoom=4.35,joy={x:0,y:0},keys={},moveId=null,origin=[0,0],lastNet=0,lastState=0,localTasks=[],completed=new Set(),lastToast=0;
 const taskPool=[
  {id:'chair',label:'Move a chair 70 cm and release'},
@@ -1929,26 +1947,57 @@ window.addEventListener('keydown',e=>{
 })
 window.addEventListener('keyup',e=>delete keys[e.code])
 window.addEventListener('blur',cancelInput)
+function setText(id,text){const el=$(id);if(el.textContent!==text)el.textContent=text}
 function update(dt,now){if(!playing){fadeScreens(null,0);camera.position.set(4.7,1.8,-7.4);camera.setTarget(V(-1.2,1.6,.1));for(let a of npcs)pose(a,dt);return}
 if(!ended){let x=joy.x+(keys.KeyD||keys.ArrowRight?1:0)-(keys.KeyA||keys.ArrowLeft?1:0),z=-joy.y+(keys.KeyW||keys.ArrowUp?1:0)-(keys.KeyS||keys.ArrowDown?1:0),l=Math.max(1,Math.hypot(x,z));x/=l;z/=l;let dx=x*Math.cos(angle)+z*Math.sin(angle),dz=z*Math.cos(angle)-x*Math.sin(angle);local.wishX=dx*2.2;local.wishZ=dz*2.2;if(Math.hypot(dx,dz)>.13)local.yaw=Math.atan2(dx,dz)
 tickWorld(dt,now)
 options=held?[]:nearby()
 selected=options[0]||null
 if(pressTime&&options.length>1)selected=options[Math.floor((now-pressTime)/520)%options.length]||selected
-$('grab').textContent=held||local.busy||local.pulledBy?'Release':selected?'Grab '+label(selected):'Grab'
+setText('grab',held||local.busy||local.pulledBy?'Release':selected?'Grab '+label(selected):'Grab')
 if(start&&localTasks.every(t=>completed.has(t.id))&&local.z< -4.85){send('win',{id});finish(id)}if(start&&Date.now()>=roundEnd)finish(null);
 }
 
 orbit(lastView?Math.min(.14,(now-lastView)/1000):dt);lastView=now
 cafeAudio?.update(now,local,people(),things,angle)
-if(now>lastToast)$('toast').textContent='';if(!ended)$('hint').textContent=!start?(online?'Waiting for another client':'Connecting to the café…'):local.busy||local.pulledBy?'Release to get free':held?'':selected&&options.length>1?'Hold Grab to cycle':''
-$('hint').hidden=!$('hint').textContent;let remaining=Math.max(0,Math.ceil((roundEnd-Date.now())/1000));$('clock').textContent=start?Math.floor(remaining/60)+':'+String(remaining%60).padStart(2,'0'):'Waiting · '+Math.min(4,players.length)+'/4';
+if(now>lastToast)setText('toast','');if(!ended)setText('hint',!start?(online?'Waiting for another client':'Connecting to the café…'):local.busy||local.pulledBy?'Release to get free':held?'':selected&&options.length>1?'Hold Grab to cycle':'')
+const hideHint=!$('hint').textContent;if($('hint').hidden!==hideHint)$('hint').hidden=hideHint;let remaining=Math.max(0,Math.ceil((roundEnd-Date.now())/1000));setText('clock',start?Math.floor(remaining/60)+':'+String(remaining%60).padStart(2,'0'):'Waiting · '+Math.min(4,players.length)+'/4');
 }
-let quality=Math.max(1,Math.sqrt(innerArea()/420000));function innerArea(){return (window.innerWidth||844)*(window.innerHeight||390)};engine.setHardwareScalingLevel(quality);let last=0,frameCost=0,frames=0;function frame(now){requestAnimationFrame(frame);if(document.hidden||now-last<(playing?33.33:150))return;let dt=Math.min(.055,(now-last)/1000||.033);last=now;let t=performance.now();update(dt,now);scene.render(false);frameCost+=performance.now()-t;if(++frames===120){if(frameCost/frames>26&&quality<Math.sqrt(innerArea()/180000)){quality+=.25;engine.setHardwareScalingLevel(quality)}frameCost=frames=0}}
-requestAnimationFrame(frame);window.addEventListener('resize',()=>engine.resize());document.addEventListener('visibilitychange',()=>{cafeAudio?.setHidden(document.hidden);if(document.hidden){cancelInput()}else last=performance.now()});window.addEventListener('pointerdown',()=>{if(playing)cafeAudio?.unlock()});
+// Mobile uses a smaller framebuffer while retaining the full anatomical
+// meshes and the same fixed-step Havok simulation. The quality floor adapts
+// only downwards during a session; it never oscillates or raises device load.
+const pixelBudget=mobileLight?240000:420000,minPixelBudget=mobileLight?145000:180000;
+function innerArea(){return (window.innerWidth||844)*(window.innerHeight||390)}
+function baseScale(){return Math.max(1,Math.sqrt(innerArea()/pixelBudget))}
+function maxScale(){return Math.max(baseScale(),Math.sqrt(innerArea()/minPixelBudget))}
+let quality=baseScale(),last=0,frameCost=0,frameInterval=0,frames=0,menuDirty=true,wasPlaying=false;
+const perfStats={renders:0,gameRenders:0,menuRenders:0,lastAverageMs:0,lastIntervalMs:0};
+engine.setHardwareScalingLevel(quality);
+function frame(now){
+ requestAnimationFrame(frame);if(document.hidden)return;
+ if(playing!==wasPlaying){menuDirty=true;wasPlaying=playing;frameCost=frameInterval=frames=0}
+ if(!playing&&ready&&!menuDirty)return;
+ const interval=now-last;
+ if(interval<(playing?32.3:150))return;
+ const dt=Math.min(.055,interval/1000||.033);last=now;
+ const t=performance.now();update(dt,now);scene.render(false);perfStats.renders++;
+ if(!playing){perfStats.menuRenders++;menuDirty=!ready;return}
+ perfStats.gameRenders++;frameCost+=performance.now()-t;frameInterval+=Math.min(150,interval);
+ if(++frames===120){
+  perfStats.lastAverageMs=frameCost/frames;perfStats.lastIntervalMs=frameInterval/frames;
+  if((perfStats.lastAverageMs>23||perfStats.lastIntervalMs>40)&&quality<maxScale()){
+   quality=Math.min(maxScale(),quality+.16);engine.setHardwareScalingLevel(quality)
+  }
+  frameCost=frameInterval=frames=0;
+ }
+}
+requestAnimationFrame(frame);
+window.addEventListener('resize',()=>{quality=Math.min(maxScale(),Math.max(baseScale(),quality));engine.setHardwareScalingLevel(quality);engine.resize();menuDirty=true});
+document.addEventListener('visibilitychange',()=>{cafeAudio?.setHidden(document.hidden);if(document.hidden){cancelInput()}else{last=performance.now();menuDirty=true;frameCost=frameInterval=frames=0}});
+window.addEventListener('pointerdown',()=>{if(playing)cafeAudio?.unlock()});
 const buttons=[$('enter')]
 buttons.forEach(b=>b.disabled=true);$('status').textContent='Opening the café…'
 window.LC_READY=Promise.resolve().then(()=>window.HavokPhysics({locateFile:()=> 'https://cdn.jsdelivr.net/npm/@babylonjs/havok@1.3.10/lib/umd/HavokPhysics.wasm'})).then(async module=>{
- window.LC_ART=await artReady;window.LC_HUMANS=await humanReady;if(humanModels?.ready)for(const a of [local,...npcs])humanModels.apply(a);makeWorld(module);buttons.forEach(b=>b.disabled=false);$('status').textContent=''
+ window.LC_ART=await artReady;window.LC_HUMANS=await humanReady;if(humanModels?.ready)for(const a of [local,...npcs])humanModels.apply(a);makeWorld(module);menuDirty=true;buttons.forEach(b=>b.disabled=false);$('status').textContent=''
 }).catch(e=>{$('status').textContent='Physics failed to load. Reload to retry.';console.error(e);throw e})
-window.LC_DEBUG={scene,engine,props,tables,chairs,npcs,local,remote,cafeAudio,get state(){return {playing,online,room,players,start,ended,held:held?.id,completed:[...completed]}}};
+window.LC_DEBUG={scene,engine,get performance(){return {...perfStats,mobile:mobileLight,scale:quality,pixelBudget,role:ownerSim?"host":"guest"}},props,tables,chairs,npcs,local,remote,cafeAudio,get state(){return {playing,online,room,players,start,ended,held:held?.id,completed:[...completed]}}};

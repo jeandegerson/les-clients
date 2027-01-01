@@ -15,7 +15,7 @@ function decode(buffer){
  return {positions,normals,uvs,matricesIndices,matricesWeights,colors,indices};
 }
 function create(B,scene){
- const meshes={},materials={},api={ready:false};
+ const meshes={},materials={},geometries={},api={ready:false};
  function material(file){
   const mat=new B.StandardMaterial('human '+file,scene);mat.diffuseColor=new B.Color3(1,1,1);mat.specularColor=new B.Color3(.025,.025,.025);mat.specularPower=20;
   if(file.endsWith('.png')){mat.backFaceCulling=false;mat.transparencyMode=B.Material.MATERIAL_ALPHATEST;mat.alphaCutOff=.42;mat.useAlphaFromDiffuseTexture=true}
@@ -24,7 +24,15 @@ function create(B,scene){
  }
  api.load=async()=>{try{await Promise.all([...names.map(async n=>{let r=await fetch(base+n+'.bin?v=0130');if(!r.ok)throw Error(n);meshes[n]=decode(await r.arrayBuffer())}),...files.map(material)]);api.ready=true;return true}catch(e){console.warn('Human assets unavailable',e);return false}};
  function mesh(a,skeleton,name,file,geometry=meshes[name]){
-  const m=new B.Mesh('human '+name,scene),data=new B.VertexData();Object.assign(data,geometry);data.applyToMesh(m);
+  const m=new B.Mesh('human '+name,scene);
+  let shared=geometries[name];
+  // All actors of a model reuse the same immutable vertex/index buffers;
+  // each keeps its own joint transforms and skeleton.
+  if(!shared||shared.isDisposed()){
+   const data=new B.VertexData();Object.assign(data,geometry);
+   shared=geometries[name]=new B.Geometry('human asset '+name,scene,data,false)
+  }
+  shared.applyToMesh(m);
   m.parent=a.body;m.skeleton=skeleton;m.numBoneInfluencers=4;m.computeBonesUsingShaders=true;m.material=materials[file];m.isPickable=false;m.alwaysSelectAsActiveMesh=false;
   // The ragdoll may fall beyond the standing mesh's original bounds.
   m.refreshBoundingInfo();m.doNotSyncBoundingInfo=false;return m;

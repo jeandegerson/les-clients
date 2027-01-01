@@ -1,10 +1,10 @@
 // Recorded audio only. No oscillators, synthesized ambience or streaming audio.
 (function(root){
  'use strict';
- const files=['street','cafe','step1','step2','step3','chair','ceramic','break','thud'];
+ const files=['step1','step2','step3','chair','ceramic','break','thud'];
  const clamp=(n,lo,hi)=>Math.max(lo,Math.min(hi,n));
  function create(env=root){
-  let ctx,master,loading,active=false,hidden=false,loops={},voices=new Set(),buffers={},generation=0;
+  let ctx,master,loading,active=false,hidden=false,voices=new Set(),buffers={};
   let actorMemory=new WeakMap(),itemMemory=new WeakMap(),last=0,listener=null,yaw=0,stepIndex=0;
   const clearMotion=()=>{actorMemory=new WeakMap();itemMemory=new WeakMap();last=0;listener=null};
   function load(){
@@ -24,20 +24,8 @@
    entry.src.disconnect();entry.gain.disconnect();entry.pan?.disconnect();
   }
   function stopNodes(){
-   for(const entry of Object.values(loops))endNode(entry);
-   loops={};
    for(const entry of voices)endNode(entry);
    voices.clear();
-  }
-  function beginLoops(){
-   if(!active||hidden||!ctx||ctx.state!=='running')return;
-   for(const key of ['street','cafe']){
-    if(loops[key]||!buffers[key])continue;
-    const src=ctx.createBufferSource(),gain=ctx.createGain();
-    src.buffer=buffers[key];src.loop=true;gain.gain.value=0;
-    src.connect(gain);gain.connect(master);src.start();
-    loops[key]={src,gain};
-   }
   }
   function unlock(){
    if(!active||hidden)return;
@@ -47,17 +35,14 @@
     try{ctx=new Audio();master=ctx.createGain();master.gain.value=.82;master.connect(ctx.destination)}
     catch(e){ctx=null;return}
    }
-   const g=generation;
    // This resume call is issued directly from Enter the café / pointer input.
-   Promise.resolve(ctx.resume()).then(()=>load()).then(()=>{
-    if(g===generation&&active&&!hidden)beginLoops();
-   }).catch(()=>{});
+   Promise.resolve(ctx.resume()).then(()=>{if(!active||hidden)return ctx.suspend();return load()}).catch(()=>{});
   }
-  function start(){if(active)return;active=true;generation++;clearMotion();unlock()}
-  function stop(){active=false;generation++;stopNodes();clearMotion();if(ctx&&ctx.state==='running')ctx.suspend().catch(()=>{})}
+  function start(){if(active)return;active=true;clearMotion();unlock()}
+  function stop(){active=false;stopNodes();clearMotion();if(ctx&&ctx.state==='running')ctx.suspend().catch(()=>{})}
   function setHidden(value){
    if(hidden===value)return;
-   hidden=value;generation++;clearMotion();
+   hidden=value;clearMotion();
    if(hidden){stopNodes();if(ctx&&ctx.state==='running')ctx.suspend().catch(()=>{})}
    else if(active)unlock();
   }
@@ -88,13 +73,6 @@
    listener={x:local.x,z:local.z};yaw=angle;
    if(last&&now-last<80)return;
    const dt=last?clamp((now-last)/1000,.04,.25):.1;last=now;
-   beginLoops();
-   const inside=clamp((local.z+.7)/1.7,0,1);
-   const levels={street:.17-.12*inside,cafe:.035+.105*inside};
-   for(const [key,entry] of Object.entries(loops)){
-    const param=entry.gain.gain;
-    param.setTargetAtTime(levels[key],ctx.currentTime,.22);
-   }
    for(const a of actors){
     let s=actorMemory.get(a);
     if(!s){actorMemory.set(a,{x:a.x,z:a.z,hard:!!a.hard,distance:0,stepAt:now,falling:false});continue}
@@ -134,7 +112,7 @@
     Object.assign(s,{x:p.x,y:p.y,z:p.z,vy,vh,owner:f.owner});
    }
   }
-  return {start,stop,unlock,setHidden,clearMotion,effect,update,get status(){return {active,loaded:Object.keys(buffers).length,loops:Object.keys(loops).length,voices:voices.size,state:ctx?.state||'unavailable'}}};
+  return {start,stop,unlock,setHidden,clearMotion,effect,update,get status(){return {active,loaded:Object.keys(buffers).length,loops:0,voices:voices.size,state:ctx?.state||'unavailable'}}};
  }
  root.CafeAudio={create};
  if(typeof module!=='undefined')module.exports={create};
