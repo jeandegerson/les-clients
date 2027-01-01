@@ -1,4 +1,4 @@
-# We Are Still Alive — v0.25
+# We Are Still Alive — v0.26
 A mobile-first, low-poly Parisian café physical simulation. No names or player badges appear in the 3D scene. Built with Babylon.js and Supabase Realtime; hosted on GitHub Pages.
 
 ## Play
@@ -110,3 +110,13 @@ Landscape uses a slightly narrower fixed field of view (.76 radians; portrait re
 ### v0.25 contextual actions and attentive but unobtrusive service
 Contextual action rows distinguish the chair from a held or selected object. While sitting with a newspaper, Chair: Stand is separate from Newspaper: Read/Stop reading/Put down. While standing beside a chair with free hands, Sit and Grab naturally share the chair row. The rows stack in portrait and landscape and remain independently tappable.
 The waiter gives one spontaneous greeting the first time the human customer sits during a café visit. After the first offer, while sitting (including after standing and sitting again) the Call waiter action appears. A pending call is marked and cannot be duplicated; a requested visit is queued behind current service and the waiter returns through his normal physical route. Declined/expired offers and completed orders never restart automatically. A new café visit can have a fresh greeting; the per-customer request, seat serial and greeting state are synchronized in the existing multiplayer frames, preserved during host handover, and do not alter persistent physical world storage.
+
+### v0.26 kitchen and basement
+
+The rear doorway opens onto a new service annex: tiled kitchen with a four-burner range, two ovens, extractor, refrigerator, stainless sink and draining board, preparation surfaces, wall shelves and four additional portable physical objects (saucepan, plate, bottle and folded towel). The original room, service counter, table count and item identities are unchanged. A WC sign points to the public passage and the cast-iron spiral stairs. The basement contains a separate screened WC, porcelain toilet, washbasin, mirror and fittings.
+
+The 16 visible spiral treads follow a single continuous static Havok collision surface. Players can walk them in either direction, or use the contextual **Staircase: Go downstairs / Go upstairs** action at the landings; this steers the ordinary physical walking controller, can be interrupted by the joystick, and never teleports the actor. The camera uses the actual elevation and an appropriately shorter range in the service rooms, with architectural wall/ceiling cutaways. Existing movable objects remain opaque. The four new movable objects use the existing selection, grab/drop and snapshot protocol. The appliances and bathroom fittings are scenery for now, rather than a new cooking or plumbing simulation.
+
+Database: apply `db/cafe-annex-bounds.sql` once to an existing installation. It only expands the bounded physical snapshot validation for the annex's depth and the cellar's negative height; it does not reset any room, change permissions or modify other tables. Existing snapshots remain version 1 and original stable object keys retain their meaning. Refresh older open browser tabs after deployment so that all participants have the same floor plan.
+
+Verification: `npm test` includes `tests/annex.cjs` (access the kitchen, pick up real crockery, descend, walk into WC, drop and restore object at basement elevation, return to ground floor); `npm run test:annex-match` checks real isolated Supabase room, guest descent, host handover and a subsequent late join after everyone disconnects. No public CAFE state is used by those tests.

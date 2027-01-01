@@ -47,7 +47,7 @@ begin
 end $$;
 create or replace function cafe_world_private.checkpoint(p_room text,p_token uuid,p_seq bigint,p_state jsonb,p_release boolean)
 returns jsonb language plpgsql security definer set search_path = '' as $$
-declare w cafe_world_private.worlds%rowtype; t timestamptz := clock_timestamp(); o jsonb; v jsonb; k text; seen text[]:='{}';
+declare w cafe_world_private.worlds%rowtype; t timestamptz := clock_timestamp(); o jsonb; v jsonb; component bigint; k text; seen text[]:='{}';
 begin
  if p_room is null or p_room !~ '^(CAFE|(?:TEST|OPEN|SOCIAL|SERVE|VOICE|PERSIST)[A-Z0-9]{1,24})$' or p_token is null or p_seq is null or p_seq < 1 or p_release is null then
   raise exception 'Invalid cafe checkpoint';
@@ -69,12 +69,12 @@ begin
     raise exception 'Invalid cafe object';
    end if;
    seen:=array_append(seen,k);
-   for v in select value from jsonb_array_elements(o->'pose') loop
-    if jsonb_typeof(v)<>'number' or v::text !~ '^-?[0-9]+$' or abs(v::text::numeric)>10000 then
+   for v,component in select value,ordinality from jsonb_array_elements(o->'pose') with ordinality loop
+    if jsonb_typeof(v)<>'number' or v::text !~ '^-?[0-9]+$' or abs(v::text::numeric)>(case when component=3 then 13000 else 10000 end) then
      raise exception 'Invalid cafe transform';
     end if;
    end loop;
-   if (o->'pose'->>1)::numeric not between -1000 and 6000
+   if (o->'pose'->>1)::numeric not between -3400 and 6000
       or (select sum((value::text::numeric)^2) from jsonb_array_elements(o->'pose') with ordinality where ordinality>3) not between 250000 and 2250000 then
     raise exception 'Invalid cafe position or orientation';
    end if;

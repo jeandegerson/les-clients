@@ -37,3 +37,5 @@ html,body,#view,#hud,#menu,button{-webkit-user-select:none;user-select:none;-web
 #actionStack button{pointer-events:auto}
 
 #serviceActions button:disabled{opacity:.6;cursor:default}
+
+#stairsRow{display:flex;align-items:center;gap:5px;padding:4px 5px;background:#261e18bd;border:1px solid #a68b657a;border-radius:4px;color:#f4e6c9;font:15px Georgia,serif;pointer-events:none;max-width:100%;flex-wrap:wrap;justify-content:flex-end}#stairsRow[hidden]{display:none!important}#stairsRow span{padding:0 5px}#stairsRow button{pointer-events:auto;min-height:40px;padding:8px 12px;border-radius:3px;background:#30251ee0;font:14px Georgia,serif;touch-action:none}

@@ -188,9 +188,53 @@ function tube(n,points,r,m,parent=null,stat=true){
  const o=B.MeshBuilder.CreateTube(n,{path:points,radius:r,tessellation:7,cap:B.Mesh.CAP_ALL},scene);o.material=mats[m];o.parent=parent;o.isPickable=false;if(stat&&!parent)staticMeshes.push(o);return o
 }
 function block(x,z,w,d){colliders.push({x,z,w,d})}
-box('street',0,-.10,0,44,.18,38,'road');box('sidewalk',0,.01,-2.7,18,.12,6.6,'paving');box('cafe tile',0,.08,3.85,10,.10,7.2,'tile');
-box('rear wall',0,1.7,7.5,10,3.4,.22,'innerstone');block(0,7.5,10,.25);box('left wall',-5,1.7,3.7,.22,3.4,7.6,'innerstone');block(-5,3.7,.25,7.6);box('right wall',5,1.7,3.7,.22,3.4,7.6,'innerstone');block(5,3.7,.25,7.6);
-box('wainscot',0,.55,7.34,9.8,1.0,.08,'wood');box('left wood',-4.84,.55,3.7,.09,1,7.2,'wood');box('right wood',4.84,.55,3.7,.09,1,7.2,'wood');
+// The original café stays where it was. A service annex behind it contains
+// the kitchen and the public stair, with a real basement beneath the annex.
+const ANNEX={z0:7.5,z1:12.25,x0:-5,x1:5,upper:.13,lower:-2.67};
+const STAIR={x:3,z:9.85,outer:1.43,inner:.25,radius:1.02,start:-Math.PI/2,sweep:Math.PI*1.5,steps:16};
+const annexSolids=[],annexShelves=[],stairPositions=[],stairIndices=[];
+const inAnnex=(x,z)=>Math.abs(x)<5.12&&z>=7.4&&z<=12.38;
+const inShaft=(x,z)=>x>=1.48&&x<=4.52&&z>=8.4&&z<=11.34;
+const stairPoint=(t,r=STAIR.radius)=>V(STAIR.x+r*Math.cos(STAIR.start+STAIR.sweep*t),ANNEX.upper+(ANNEX.lower-ANNEX.upper)*t,STAIR.z+r*Math.sin(STAIR.start+STAIR.sweep*t));
+function stairFraction(x,z){
+ const dx=x-STAIR.x,dz=z-STAIR.z,r=Math.hypot(dx,dz);
+ if(r<STAIR.inner-.04||r>STAIR.outer+.08)return null;
+ const theta=(Math.atan2(dz,dx)-STAIR.start+Math.PI*2)%(Math.PI*2);
+ return theta<=STAIR.sweep+.025?Math.min(1,theta/STAIR.sweep):null
+}
+function levelFloor(x,z,y=.13){
+ if(!inAnnex(x,z))return z<.2?.07:.13;
+ if(inShaft(x,z)){
+  const t=stairFraction(x,z);
+  if(t!==null){const h=ANNEX.upper+(ANNEX.lower-ANNEX.upper)*t;if(y>=h-.42)return h}
+  if(z>=8.39&&z<9.09&&x>=1.48&&x<=3.005&&y>-.5)return ANNEX.upper;
+  return ANNEX.lower
+ }
+ return y<-.65?ANNEX.lower:ANNEX.upper
+}
+function annexBox(n,x,y,z,w,h,d,m,{solid=false,wall=null,top=false,floor=false}={}){
+ const o=box(n,x,y,z,w,h,d,m);
+ if(wall){o.cameraScreen=wall;o.architecture=true}
+ if(solid)annexSolids.push({x,y,z,w,h,d,floor});
+ if(top)annexShelves.push({x,z,w,d,y:y+h/2})
+ return o
+}
+function annexWall(n,x,y,z,w,h,d,group,m='innerstone'){
+ return annexBox(n,x,y,z,w,h,d,m,{wall:group,solid:true})
+}
+function rearSegment(x,w){
+ box('rear wall',x,1.7,7.5,w,3.4,.22,'innerstone');block(x,7.5,w,.25);
+ box('wainscot',x,.55,7.34,w,1,.08,'wood')
+}
+
+// Split the street slab around the cellar footprint, not through it.
+box('street',0,-.10,-5.8,44,.18,26.4,'road');box('street',0,-.10,15.625,44,.18,6.75,'road');
+for(const x of [-13.5,13.5])box('street',x,-.10,9.875,17,.18,4.75,'road');
+box('sidewalk',0,.01,-2.7,18,.12,6.6,'paving');box('cafe tile',0,.08,3.85,10,.10,7.2,'tile');
+rearSegment(-3.275,3.45);rearSegment(2.6,4.8);box('rear doorway lintel',-.675,2.83,7.5,1.75,1.14,.22,'innerstone').cameraScreen='rear';
+for(const x of [-1.54,.20])box('kitchen doorway timber jamb',x,1.18,7.49,.115,2.32,.31,'oak').cameraScreen='rear';
+box('kitchen doorway timber head',-.675,2.29,7.49,1.85,.14,.31,'oak').cameraScreen='rear';box('left wall',-5,1.7,3.7,.22,3.4,7.6,'innerstone');block(-5,3.7,.25,7.6);box('right wall',5,1.7,3.7,.22,3.4,7.6,'innerstone');block(5,3.7,.25,7.6);
+box('left wood',-4.84,.55,3.7,.09,1,7.2,'wood');box('right wood',4.84,.55,3.7,.09,1,7.2,'wood');
 for(let x of [-4.85,-2.8,2.8,4.85]){box('front pilaster',x,1.55,.05,.18,3.1,.23,'wood');block(x,.05,.22,.22)}
 box('front lintel',0,3.05,.02,10,.45,.34,'wood');
 // A red projecting sign echoes the Parisian street reference without
@@ -205,19 +249,19 @@ for(let x of [-4.55,-3.4,-1.05,1.05,3.4,4.55])box('window stile',x,1.56,.035,.07
 for(let x of [-3.88,-1.94,1.94,3.88]){box('café window glazing',x,1.71,.05,1.60,1.84,.018,'glassamber');box('front window frame lower',x,.80,-.08,1.76,.07,.21,'darkwood');box('front window frame upper',x,2.66,-.08,1.76,.075,.18,'darkwood')}
 box('bar',2.9,.67,6.05,3.4,1.3,1.0,'wood');box('bar top',2.9,1.35,6.05,3.6,.12,1.16,'marble');box('brass counter lip',2.9,1.29,5.47,3.61,.045,.035,'brass');rod('bar foot rail',V(1.18,.19,5.34),V(4.61,.19,5.34),.026,'brass');block(2.9,6.05,3.65,1.15);
 for(let x of [1.6,2.7,3.8]){
- box('shelf',x,2.15,7.18,1.09,.085,.29,'oak');
+ box('shelf',x,2.15,7.18,1.09,.085,.29,'oak').cameraScreen='rear';
  for(let j=0;j<4;j++){
   let xx=x-.39+j*.25,h=.24+(j%3)*.05;
-  profile('bottle',[[2.2,.051,.051],[2.2+h*.7,.046,.046],[2.2+h*.91,.024,.024],[2.2+h,.023,.023]],10,j%2?'green':'coffee',null,V(xx,0,7.09));
-  cyl('bottle label',xx,2.2+h*.41,7.09,.104,.075,.104,j%2?'cream':'paper');cyl('cork',xx,2.2+h+.014,7.09,.042,.035,.042,'brass')
+  profile('bottle',[[2.2,.051,.051],[2.2+h*.7,.046,.046],[2.2+h*.91,.024,.024],[2.2+h,.023,.023]],10,j%2?'green':'coffee',null,V(xx,0,7.09)).cameraScreen='rear';
+  cyl('bottle label',xx,2.2+h*.41,7.09,.104,.075,.104,j%2?'cream':'paper').cameraScreen='rear';cyl('cork',xx,2.2+h+.014,7.09,.042,.035,.042,'brass').cameraScreen='rear'
  }
 }
-box('back counter shelf',2.85,1.77,7.18,3.55,.06,.30,'darkwood');
+box('back counter shelf',2.85,1.77,7.18,3.55,.06,.30,'darkwood').cameraScreen='rear';
 box('espresso machine body',3.84,1.65,6.12,.74,.44,.48,'metal');box('espresso machine front',3.84,1.67,5.865,.67,.34,.04,'brass');box('machine top',3.84,1.89,6.1,.76,.055,.51,'metal');
 for(const dx of [-.18,.18]){cyl('espresso group head',3.84+dx,1.61,5.78,.13,.09,.15,'brass');rod('portafilter handle',V(3.84+dx,1.55,5.78),V(3.84+dx+.13,1.55,5.52),.02,'metal')}
 cyl('cup on espresso machine',3.69,1.99,6.1,.14,.14,.14,'white');cyl('cup on espresso machine',3.90,1.99,6.1,.14,.14,.14,'white');
 
-for(let i=0;i<6;i++)cyl('stacked coffee saucers',1.33+i*.23,1.84,7.12,.17,.052,.17,'white');
+for(let i=0;i<6;i++)cyl('stacked coffee saucers',1.33+i*.23,1.84,7.12,.17,.052,.17,'white').cameraScreen='rear';
 box('mirror',-2.7,2.0,7.23,2.4,1.15,.08,'brass');box('glass',-2.7,2,7.16,2.22,1,.06,'window');
 for(let x of [-4.8,-2.8,-.98,.98,2.8,4.8]){box('column',x,1.6,-.1,.105,3.2,.12,'wood');for(let y of [.14,.78,2.78])box('trim',x,y,-.11,.15,.065,.15,'brass')}
 for(let x of [-3.88,-1.9,1.9,3.88]){box('parapet',x,.84,-.07,1.8,.09,.24,'oak');box('pane rail',x,2.47,-.05,1.8,.08,.15,'wood')}
@@ -227,6 +271,135 @@ for(let x of [-4.7,4.7])for(let z of [1.8,4.3,6.6]){
  for(let j=0;j<3;j++)box('print lettering',x*.972,1.71-j*.044,z,.018,.016,.36-j*.05,'shadow')
 }
 for(let x of [-3,0,3]){cyl('lamp stem',x,2.9,4.1,.04,.65,.04,'metal');profile('pendant opal shade',[[2.45,.21,.21],[2.49,.28,.28],[2.57,.21,.21],[2.65,.08,.08]],12,'lampglow',null,V(x,0,4.1));cyl('pendant brass cap',x,2.66,4.1,.12,.055,.12,'brass')}
+// The original back doorway opens into a modest, tiled service kitchen.
+// A narrow public passage on its right leads to a cast-iron spiral stair.
+// No furniture or stock from the original room is moved.
+const serviceTiles=texture('worn cream subway tile',c=>{
+ c.fillStyle='#8b897a';c.fillRect(0,0,256,256);
+ for(let j=0;j<8;j++)for(let k=-1;k<4;k++){
+  let x=k*90+(j%2)*45,y=j*32,v=(j*7+k*11+100)%9;
+  c.fillStyle=rgb(209+v,206+v,190+v);c.fillRect(x+1,y+1,88,30);
+  c.fillStyle='#fbf7e47a';c.fillRect(x+2,y+2,85,2);c.fillStyle='#6e6b5940';c.fillRect(x+2,y+29,85,1)
+ }
+});
+mat('kitchenEnamel','#d3d3c5');mat('steel','#818e8a');mat('kitchenWall','#d8d0b8');mat('cellarWall','#ffffff',serviceTiles,[1.12,1.12]);mat('stairIron','#3d4140');
+const A=annexBox;
+function deck(x,z,w,d){A('annex floor',x,.03,z,w,.20,d,'tile',{solid:true,wall:'annex deck',floor:true,top:true})}
+deck(-1.76,9.875,6.48,4.75);deck(4.76,9.875,.48,4.75);
+deck(3,7.95,3.04,.90);deck(3,11.795,3.04,.91);
+deck(2.24,8.74,1.52,.68);
+A('cellar tiles',0,ANNEX.lower-.10,9.875,10,.20,4.75,'tile',{solid:true,floor:true,top:true});
+for(const [side,x] of [['west',-5],['east',5]]){
+ annexWall('kitchen exterior wall',x,1.73,9.875,.22,3.2,4.75,'annex '+side,'kitchenWall');
+ annexWall('cellar side wall',x,-1.36,9.875,.22,2.62,4.75,'cellar '+side,'cellarWall')
+}
+annexWall('service annex rear',0,1.73,12.25,10,3.2,.22,'annex rear','kitchenWall');
+A('kitchen ceiling',0,3.38,9.875,10,.18,4.75,'kitchenWall',{wall:'annex ceiling'});
+// Traditional cream tiles around the washable working side, with a dark skirting.
+for(const z of [8.48,9.30,10.12,10.94,11.76]){
+ box('kitchen glazed wall tile',-4.87,1.45,z,.025,.77,.79,'cellarWall').cameraScreen='annex west';
+ box('kitchen dark tile border',-4.85,1.86,z,.038,.065,.82,'green').cameraScreen='annex west'
+}
+annexWall('cellar rear',0,-1.36,12.25,10,2.62,.22,'cellar rear','cellarWall');
+annexWall('cellar front',0,-1.36,7.49,10,2.62,.22,'cellar front','cellarWall');
+// A wide kitchen doorway leaves the passage open. A separate WC cubicle
+// has an offset entrance, tiled walls and actual collision.
+annexWall('kitchen partition',.66,1.43,11.49,.14,2.60,1.32,'kitchen partition','kitchenWall');
+annexWall('WC partition',-1.47,-1.36,11.27,.15,2.62,1.96,'WC partition','cellarWall');
+annexWall('WC partition',-1.47,-1.36,7.91,.15,2.62,.84,'WC partition','cellarWall');
+annexWall('WC screen wall',-3.61,-1.36,9.02,1.95,2.62,.13,'WC screen','cellarWall');
+A('WC privacy screen trim',-3.61,-.12,9.02,1.95,.10,.17,'oak');
+// Overhead lamp shades provide baked warmth without adding dynamic lights.
+for(const [x,y,z] of [[-2.25,2.86,10.0],[2.9,2.79,8.0],[.15,-.25,10.6],[-3.5,-.25,10.8]]){
+ cyl('service lamp cap',x,y+.08,z,.15,.13,.15,'metal');profile('opal service lamp',[[y-.12,.21,.21],[y-.07,.24,.24],[y+.03,.10,.10]],12,'lampglow',null,V(x,0,z))
+}
+// Ceramic-clad working area: range, ovens, sink, draining board, prep
+// counter, fridge, shelves, extractor and ordinary cookware.
+A('kitchen base cabinets',-4.48,.56,9.98,.82,.86,3.65,'kitchenEnamel',{solid:true});
+A('stainless worktop',-4.48,1.035,9.98,.92,.09,3.72,'steel',{solid:true,top:true});
+for(let z of [8.65,9.55,10.45,11.35]){
+ box('cabinet door',-4.035,.57,z,.05,.74,.8,'kitchenEnamel');
+ rod('cabinet handle',V(-3.995,.72,z-.12),V(-3.995,.72,z+.12),.019,'metal')
+}
+box('sink rim',-4.46,1.10,9.15,.76,.055,.67,'steel');
+box('sink recessed dark interior',-4.46,1.131,9.15,.57,.014,.48,'stairIron');
+for(let i=0;i<7;i++)rod('draining board',V(-4.76,1.089,9.67+i*.093),V(-4.19,1.089,9.67+i*.093),.009,'metal');
+tube('swan neck tap',[V(-4.77,1.10,9.15),V(-4.77,1.38,9.15),V(-4.62,1.46,9.15),V(-4.43,1.43,9.15),V(-4.36,1.32,9.15)],.025,'steel');
+cyl('tap knob',-4.74,1.14,9.47,.10,.07,.10,'metal');
+A('cast iron cooking range',-2.97,.59,11.66,1.80,.92,.95,'stairIron',{solid:true});
+A('enamel hob',-2.97,1.077,11.66,1.83,.065,.98,'steel',{solid:true,top:true});
+for(const x of [-3.5,-2.54])for(const z of [11.39,11.91]){
+ cyl('gas hob plate',x,1.119,z,.28,.028,.28,'metal');cyl('burner centre',x,1.145,z,.12,.022,.12,'steel');
+ for(let a=0;a<4;a++){const t=a*Math.PI/2;rod('cast iron pan support',V(x+Math.cos(t)*.065,1.16,z+Math.sin(t)*.065),V(x+Math.cos(t)*.185,1.16,z+Math.sin(t)*.185),.015,'metal')}
+}
+for(const x of [-3.42,-2.53]){
+ box('oven enamel door',x,.55,11.15,.76,.63,.08,'kitchenEnamel');box('oven glass',x,.59,11.09,.55,.29,.04,'window');
+ rod('oven pull',V(x-.26,.87,11.04),V(x+.26,.87,11.04),.024,'steel')
+}
+for(let i=0;i<6;i++)cyl('range control',-3.67+i*.26,.983,11.12,.092,.055,.092,'metal',null,V(Math.PI/2,0,0))
+box('extractor canopy',-2.97,2.22,11.75,1.94,.34,.84,'steel');box('extractor flue',-2.97,2.78,12.01,.43,.83,.36,'steel');
+A('refrigerator',-.61,1.09,11.69,1.03,1.92,.90,'kitchenEnamel',{solid:true});
+box('refrigerator door',-.61,1.18,11.20,.96,1.64,.105,'white');rod('refrigerator handle',V(-.94,1.07,11.11),V(-.94,1.48,11.11),.022,'steel');
+box('refrigerator vent',-.61,.26,11.20,.88,.16,.07,'metal');for(let i=0;i<5;i++)box('fridge ventilation slot',-.61,.22+i*.027,11.157,.76,.012,.008,'steel');
+for(let y of [1.62,2.12]){
+ A('wall shelf',-4.60,y,10.44,.6,.064,2.42,'oak',{solid:true,top:true});
+ for(let z of [9.55,10.36,11.26])box('shelf bracket',-4.79,y-.18,z,.30,.28,.045,'metal')
+}
+for(let i=0;i<5;i++)profile('stacked ceramic plates',[[1.657,.11,.11],[1.67,.14,.14],[1.685,.14,.14]],12,'white',null,V(-4.50,i*.026,10.85));
+for(let i=0;i<4;i++){
+ const z=9.55+i*.35;profile('pantry jar',[[2.154,.09,.09],[2.205,.095,.095],[2.36,.095,.095],[2.4,.082,.082]],10,i%2?'green':'cream',null,V(-4.55,0,z));
+ cyl('pantry lid',-4.55,2.41,z,.18,.035,.18,'oak')
+}
+box('wood chopping board',-4.46,1.114,10.42,.50,.042,.63,'oak');
+for(let i=0;i<5;i++)rod('wall knife rack',V(-4.78,1.48,10.0+i*.12),V(-4.78,1.64,10.0+i*.12),.016,'metal');
+for(let i=0;i<3;i++)rod('hanging kitchen ladle',V(-4.79,1.76,8.27+i*.23),V(-4.79,1.39,8.27+i*.23),.012,'steel');
+// A substantial porcelain toilet and washbasin in the cellar, not a
+// backdrop or a teleport destination.
+A('WC cistern',-4.69,-1.26,11.54,.36,.54,.72,'white',{solid:true});
+rod('cistern flush pipe',V(-4.65,-1.49,11.54),V(-4.25,-2.20,11.54),.036,'steel');
+profile('porcelain pedestal and hollow WC',[[0,.15,.15],[.18,.20,.16],[.31,.30,.23],[.47,.316,.246],[.505,.316,.246],[.51,.274,.207],[.45,.245,.184],[.30,.145,.11],[.26,.10,.075]],16,'white',null,V(-4.14,ANNEX.lower,11.54));
+sph('water inside WC',-4.14,ANNEX.lower+.325,11.54,.26,.012,.20,'glassblue');
+box('open WC door',-1.91,-1.58,8.87,.91,2.02,.08,'oak',null,V(0,-.40,0));
+rod('WC door lever',V(-2.22,-1.65,8.77),V(-2.06,-1.65,8.77),.022,'brass');
+annexSolids.push({x:-4.14,y:ANNEX.lower+.26,z:11.54,w:.63,h:.52,d:.49});
+cyl('toilet paper spindle',-4.81,-1.72,10.85,.045,.37,.045,'steel',null,V(0,0,Math.PI/2));
+cyl('paper roll',-4.69,-1.72,10.85,.22,.17,.22,'white',null,V(0,0,Math.PI/2));
+A('washbasin pedestal',-2.52,ANNEX.lower+.42,11.87,.22,.84,.22,'white',{solid:true});
+profile('washbasin porcelain',[[.70,.21,.17],[.82,.36,.24],[.89,.37,.24],[.91,.33,.20],[.845,.28,.16]],16,'white',null,V(-2.52,ANNEX.lower,11.80));
+sph('washbasin inset',-2.52,ANNEX.lower+.856,11.80,.50,.025,.28,'steel');
+tube('washbasin faucet',[V(-2.52,ANNEX.lower+.91,12.01),V(-2.52,ANNEX.lower+1.10,12.01),V(-2.52,ANNEX.lower+1.12,11.84),V(-2.52,ANNEX.lower+1.02,11.80)],.018,'steel');
+box('basin mirror backing',-2.52,-1.13,12.10,.76,.95,.045,'oak').cameraScreen='cellar rear';
+box('basin mirror',-2.52,-1.13,12.066,.65,.84,.025,'glassblue').cameraScreen='cellar rear';
+box('soap dispenser',-2.95,-1.55,12.04,.12,.20,.10,'white');
+box('WC sign',.02,1.75,7.37,.33,.23,.045,'darkwood');
+const wcSign=texture('WC lettering',c=>{c.fillStyle='#472d24';c.fillRect(0,0,256,256);c.fillStyle='#e9d6ab';c.font='bold 100px Georgia';c.textAlign='center';c.fillText('WC',128,152)});
+mat('wcSign','#ffffff',wcSign);
+box('WC wayfinding sign',.02,1.75,7.34,.32,.22,.015,'wcSign');
+// Visible wedges and a continuous collision surface closely following
+// their tread heights. The narrow risers never become ragdoll barriers.
+function rampCorner(t,r){const p=stairPoint(t,r);return [p.x,p.y,p.z]}
+for(let i=0;i<STAIR.steps;i++){
+ const a=i/STAIR.steps,b=(i+1)/STAIR.steps,h=stairPoint((a+b)/2).y;
+ const corners=[rampCorner(a,STAIR.inner),rampCorner(a,STAIR.outer),rampCorner(b,STAIR.outer),rampCorner(b,STAIR.inner)];
+ const pos=corners.flatMap(([x,y,z])=>[x,h,z]).concat(corners.flatMap(([x,y,z])=>[x,h-.095,z]));
+ visualSurface('spiral stair tread',pos,[0,1,2,0,2,3,4,6,5,4,7,6,0,5,1,0,4,5,1,6,2,1,5,6,2,7,3,2,6,7,3,4,0,3,7,4],null,'stairIron');
+ // Mesh collides with the same spiral as the visible treads, within half a riser.
+ const k=stairPositions.length/3;stairPositions.push(...corners.flat());stairIndices.push(k,k+2,k+1,k,k+3,k+2,k,k+1,k+2,k,k+2,k+3);
+ const q=stairPoint(a,STAIR.outer-.045),end=q.add(V(0,.90,0));
+ if(i%2===0)rod('wrought stair baluster',q,end,.020,'metal');
+ const next=stairPoint(b,STAIR.outer-.045).add(V(0,.90,0));rod('spiral stair handrail',end,next,.032,'oak');
+}
+cyl('central cast iron stair post',STAIR.x,-1.20,STAIR.z,.27,3.04,.27,'stairIron');
+annexSolids.push({x:STAIR.x,y:-1.20,z:STAIR.z,w:.28,h:3.04,d:.28});
+for(const [x,z,w,d] of [[1.44,10.26,.10,2.10],[4.56,9.85,.10,2.92],[3,11.38,3.18,.10],[3.80,8.36,1.44,.10]]){
+ annexSolids.push({x,y:.61,z,w,h:.96,d});
+ const along=w>d,length=Math.max(w,d),count=Math.ceil(length/.20);
+ for(let i=0;i<=count;i++){const offset=(i/count-.5)*length;rod('stair opening iron baluster',V(x+(along?offset:0),.13,z+(along?0:offset)),V(x+(along?offset:0),.98,z+(along?0:offset)),.019,'metal')}
+ box('stair opening low rail',x,.26,z,w+.01,.028,d+.01,'metal');
+ box('stair opening oak cap',x,1.0,z,w+.04,.07,d+.04,'oak')
+}
+
+
 // Parisian facades: framed French windows, wrought-iron balconies, layered
 // cornices, zinc mansards and chimneys. The original play area is unchanged.
 function frenchWindow(x,y,z,w=.82,h=1.53,detail=true,balcony=true,facing=-1){
@@ -307,7 +480,7 @@ const roofStart=staticMeshes.length;
 mansard(0,3.85,10.25,9.90,7.4,true);
 for(const mesh of staticMeshes.slice(roofStart))mesh.cameraScreen='roof';
 
-apartment(0,10.9,10.4,10.9,3.5,false);apartment(-11.2,4.5,9.2,11,13,true);apartment(11.2,4.5,9.2,11.8,13,true);apartment(-12,18,12,10,10,false);apartment(13,18,11,12,10,false);
+apartment(0,14.05,10.4,10.9,3.5,false);apartment(-11.2,4.5,9.2,11,13,true);apartment(11.2,4.5,9.2,11.8,13,true);apartment(-12,18,12,10,10,false);apartment(13,18,11,12,10,false);
 function parisTree(x,z,scale=1){
  rod('tree trunk',V(x,0,z),V(x+.17*scale,2.9*scale,z-.11*scale),.14*scale,'wood');
  for(let j=0;j<5;j++){let a=j*2.4;const tip=V(x+Math.sin(a)*.90*scale,(3.0+(j%3)*.22)*scale,z+Math.cos(a)*.90*scale);rod('branch',V(x,1.48*scale,z),tip,.055*scale,'wood')}
@@ -468,7 +641,9 @@ function coffeeContact(from,to,skip){
  const horizontal=(y,inside)=>plane(V(0,y,0),V(0,1,0),inside);
  // The visible street, terrace pavement, café tile and counter are separate
  // horizontal surfaces. Use their actual dimensions and top heights.
- horizontal(-.01,p=>Math.abs(p.x)<=22&&Math.abs(p.z)<=19);
+ horizontal(-.01,p=>Math.abs(p.x)<=22&&Math.abs(p.z)<=19&&!inAnnex(p.x,p.z));
+ for(const o of annexShelves)horizontal(o.y,p=>Math.abs(p.x-o.x)<=o.w/2&&Math.abs(p.z-o.z)<=o.d/2);
+ for(let i=0;i<STAIR.steps;i++)horizontal(stairPoint((i+.5)/STAIR.steps).y,p=>{const t=stairFraction(p.x,p.z);return t!==null&&t>=i/STAIR.steps&&t<=(i+1)/STAIR.steps});
  horizontal(.07,p=>Math.abs(p.x)<=9&&Math.abs(p.z+2.7)<=3.3);
  horizontal(.13,p=>Math.abs(p.x)<=5&&Math.abs(p.z-3.85)<=3.6);
  horizontal(.08,p=>Math.abs(p.x)<=22&&Math.abs(p.z+12)<=1.5);
@@ -610,7 +785,7 @@ function coffeeEffectsTick(dt){
    if(hit.support)d.mesh.rotationQuaternion=(hit.support.root.rotationQuaternion||Q.Identity()).clone()
   }else{
    p.copyFrom(next);
-   if(p.y<-.12)d.life=0
+   if(p.y<(inAnnex(p.x,p.z)?ANNEX.lower-.2:-.12))d.life=0
   }
  }
 }
@@ -692,6 +867,18 @@ function prop(kind,x,z,y,id){
   rod('broom ash handle',V(0,.075,0),V(0,1.22,0),.017,'oak',root,false);
   box('broom wooden head',0,.055,0,.30,.055,.080,'oak',root,null,false);
   for(let i=0;i<5;i++)box('broom straw bristles',-.12+i*.06,.016,0,.054,.048,.075,'rattan',root,null,false);
+ }else if(kind==='saucepan'){
+  profile('saucepan steel body',[[.008,.115,.115],[.025,.145,.145],[.135,.15,.15],[.146,.147,.147],[.146,.132,.132],[.030,.125,.125]],14,'steel',root);
+  cyl('saucepan inner base',0,.031,0,.25,.012,.25,'stairIron',root);
+  rod('saucepan handle',V(.13,.11,0),V(.35,.13,0),.024,'metal',root,false)
+ }else if(kind==='plate'){
+  profile('porcelain dinner plate',[[.009,.06,.06],[.02,.115,.115],[.041,.15,.15],[.047,.157,.157],[.043,.142,.142],[.022,.095,.095]],16,'white',root);
+ }else if(kind==='bottle'){
+  profile('green glass bottle',[[.005,.050,.050],[.028,.058,.058],[.21,.058,.058],[.268,.026,.026],[.33,.024,.024]],12,'green',root);
+  cyl('bottle paper label',0,.14,0,.119,.09,.119,'paper',root);cyl('bottle stopper',0,.343,0,.043,.035,.043,'oak',root)
+ }else if(kind==='cloth'){
+  box('folded kitchen towel',0,.024,0,.23,.044,.19,'cream',root);
+  for(let i=0;i<2;i++)box('woven towel stripe',0,.047,-.061+i*.023,.22,.003,.008,'red',root)
  }else if(kind==='tray'){
   profile('metal serving tray',[[.01,.27,.27],[.025,.307,.307],[.055,.308,.308],[.062,.286,.286]],16,'metal',root);cyl('tray centre',0,.06,0,.557,.006,.557,'brass',root);
  }else{
@@ -717,6 +904,8 @@ function table(x,z,i){
 }
 [[-2.9,2.0],[2.9,2.2],[-2.9,5.1],[-2.9,-2.75],[2.9,-2.75]].forEach((a,i)=>table(...a,i));prop('tray',2.5,6.05,1.43,'tray');prop('plant',-4.3,6.8,.14,'plant');prop('plant',4.48,-2,.14,'plant2');
 const roomBroom=prop('broom',-1.32,6.75,.18,'broom0');
+prop('saucepan',-3.50,11.39,1.17,'kitchenPan');prop('plate',-4.42,10.90,1.095,'kitchenPlate');
+prop('bottle',-4.38,10.03,1.092,'kitchenBottle');prop('cloth',-4.37,8.13,1.097,'kitchenCloth');
 for(let x of [-4.1,4.1]){
  box('planter',x,.28,-4.25,.72,.48,.44,'darkwood');box('planter rim',x,.51,-4.25,.76,.07,.48,'oak');
  for(let i=0;i<13;i++){let xx=x-.29+(i%5)*.145,zz=-4.38+Math.floor(i/5)*.13;const p=sph('planter foliage',xx,.55+rnd()*.19,zz,.24,.17,.23,i%3?'leaf':'leafdark');p.rotation.y=i; if(i%3===1)sph('flower cluster',xx,.70+rnd()*.07,zz,.13,.12,.14,'pink')}
@@ -819,7 +1008,7 @@ for(let i=staticMeshes.length-1;i>=0;i--){
  if(name==='front'?['front pilaster','front lintel','facade base','window stile','column','parapet','café window glazing','upper facade wall'].includes(m.name):
     name==='left'||name==='right'?['left wall','right wall','left wood','right wood','upper side wall'].includes(m.name):
     name==='rear'?['rear wall','wainscot'].includes(m.name):
-    name==='canopy'||m.name==='building')group.occlusionBounds.push(bounds)
+    name==='canopy'||m.name==='building'||m.architecture)group.occlusionBounds.push(bounds)
  // A sloped awning's world AABB contains empty air. Store its three true
  // oriented box bounds so only real camera intersections trigger fading.
  if(name==='canopy')group.oriented.push({inverse:m.getWorldMatrix().clone().invert(),box:[box.minimum.clone(),box.maximum.clone()]})
@@ -876,7 +1065,7 @@ const groups=new Map();for(let a of staticMeshes){
  // Preserve very wide ground objects as local batches, and cull far city
  // structures as independent material batches when the camera faces away.
  const px=a.position.x,pz=a.position.z;
- const region=px>21?'distant':pz<-9?'opposite':px<-8?'west':px>8?'east':'café';
+ const region=(a.name.includes('spiral stair')||a.name.includes('stair opening')||a.name.includes('central cast'))?'stair':pz>7.4&&a.position.y<-.3?'cellar':pz>7.5&&pz<12.5?'annex':px>21?'distant':pz<-9?'opposite':px<-8?'west':px>8?'east':'café';
  const key=region+':'+a.material.name;
  if(!groups.has(key))groups.set(key,[]);groups.get(key).push(a)
 }
@@ -1105,7 +1294,7 @@ function dist(x,z,a){return Math.hypot(x-a.x,z-a.z)}
 const pieces=[...tables,...chairs],things=[...pieces,...props], Q=B.Quaternion, M=B.PhysicsMotionType
 const people=()=>[local,...npcs,...remote.values()]
 const authority=()=>!worldSave?(!host||host===id):host===id&&worldSave.lease> Date.now()
-const here=(x,z)=>V(x,z<.2?.071:.131,z)
+const here=(x,z,y=.13)=>V(x,levelFloor(x,z,y)+.001,z)
 let hk,world,ready=false,ownerSim=false,accum=0,seq=0,received=-1,elapsed=0
 const voiceKinds=new Set(['scream','gasp','grunt','irritation','laugh']);
 const voiceQueue=[],voicePending=[],voiceIssuedAt=new WeakMap();let voiceSerial=0,lastRoomVoice=-10;
@@ -1115,7 +1304,7 @@ function drainVoices(){
 function playVoice(event){
  if(!Array.isArray(event)||event.length!==7)return false;
  const [actorID,kind,variant,x,z,strength,rate]=event;
- if(typeof actorID!=='string'||!voiceKinds.has(kind)||![1,2].includes(variant)||![x,z,strength,rate].every(Number.isFinite)||Math.abs(x)>6||z< -6||z>8||strength<0||strength>1||rate<.88||rate>1.12)return false;
+ if(typeof actorID!=='string'||!voiceKinds.has(kind)||![1,2].includes(variant)||![x,z,strength,rate].every(Number.isFinite)||Math.abs(x)>6||z< -6||z>12.55||strength<0||strength>1||rate<.88||rate>1.12)return false;
  cafeAudio?.effect('voice_'+kind+variant,x,z,strength,rate);return true
 }
 function reactVoice(a,kind,strength=.40){
@@ -1178,12 +1367,17 @@ function makeWorld(module){
  obstacle(0,-.03,-2.98,11,.20,6.36);obstacle(0,.03,4.1,11,.20,7.8)
  for(const c of colliders)obstacle(c.x,.70,c.z,c.w,1.42,c.d)
  for(const x of [-5,5])obstacle(x,1.6,1,.18,3.2,14)
- for(const z of [-5.67,7.47])obstacle(0,1.6,z,10,3.2,.2)
+ obstacle(0,1.6,-5.67,10,3.2,.2)
+ for(const c of colliders.filter(c=>c.z===7.5))obstacle(c.x,1.6,c.z,c.w,3.2,.22)
+ for(const c of annexSolids){obstacle(c.x,c.y,c.z,c.w,c.h,c.d)}
+ const ramp=visualSurface('solid spiral ramp',stairPositions,stairIndices,null,'stairIron',null,false);
+ ramp.isVisible=false;ramp.name='solid';ramp.isFloor=true;
+ const rampShape=new B.PhysicsShapeMesh(ramp,scene);rampShape.material={friction:.80,restitution:.025};rigid(ramp,rampShape,0);
  const tabletop=compound([cylinder(.72,.09,.59),cylinder(0,.08,.24),cylinder(.08,.64,.055)],.69)
  const legs=[]
  for(const x of [-.22,.22])for(const z of [-.2,.2])legs.push(boxShape(x,.23,z,.058,.46,.058))
  const chairShape=compound([...legs,boxShape(0,.49,0,.53,.08,.51),boxShape(0,.83,-.235,.53,.64,.06)],.56)
- const makeProps=()=>({coffee:cylinder(.035,.145,.085),croissant:boxShape(0,.066,.035,.31,.13,.15),spoon:boxShape(0,.021,.015,.065,.042,.27),paper:boxShape(0,.02,0,.30,.04,.43),plant:cylinder(0,.35,.14),tray:cylinder(.01,.06,.31),broom:compound([cylinder(.07,1.15,.022),boxShape(0,.048,0,.30,.095,.08)],.82,.025)})
+ const makeProps=()=>({saucepan:compound([cylinder(.008,.14,.15),boxShape(.235,.12,0,.23,.045,.048)],.59),plate:cylinder(.008,.039,.155),bottle:cylinder(.005,.34,.058),cloth:boxShape(0,.024,0,.23,.048,.19),coffee:cylinder(.035,.145,.085),croissant:boxShape(0,.066,.035,.31,.13,.15),spoon:boxShape(0,.021,.015,.065,.042,.27),paper:boxShape(0,.02,0,.30,.04,.43),plant:cylinder(0,.35,.14),tray:cylinder(.01,.06,.31),broom:compound([cylinder(.07,1.15,.022),boxShape(0,.048,0,.30,.095,.08)],.82,.025)})
  const shapes=makeProps(),heldShapes=makeProps()
  // A newspaper flexes rather than forcing a seated person off balance.
  heldShapes.paper.dispose();heldShapes.paper=boxShape(0,.02,0,.15,.025,.20);
@@ -1204,7 +1398,7 @@ function makeWorld(module){
   }
   f.shape=f.table?tabletop:i<15?chairShape:shapes[f.kind]
   if(i>=15)f.heldShape=heldShapes[f.kind]
-  f.mass=f.table?7:i<15?2.7:({coffee:.36,croissant:.12,spoon:.09,plant:1.8,paper:.14,tray:.85,broom:.48})[f.kind]
+  f.mass=f.table?7:i<15?2.7:({coffee:.36,croissant:.12,spoon:.09,plant:1.8,paper:.14,tray:.85,broom:.48,saucepan:.8,plate:.35,bottle:.55,cloth:.12})[f.kind]
   f.homeRotation=f.kind==='broom'?Q.RotationYawPitchRoll(Math.PI/2,Math.PI/2,0):Q.RotationYawPitchRoll(f.ang||0,0,0);
   f.root.rotationQuaternion=f.homeRotation.clone()
  }
@@ -1216,7 +1410,7 @@ function resetRoom(){
  for(const s of fragments)s.shard.dispose();fragments.length=0
  for(const d of coffeeEffects)d.mesh.dispose();coffeeEffects.length=0
  for(const a of people()){
-  releaseBody(a);a.freeUntil=0;a.busy=false;a.hard=false;a.seat=null;a.pose='stand';a.grip=null;a.pulledBy=null;a.hold=null;a.use=null;a.usePose=0;a.useStart=0;a.hit=0;a.lastShock=-1;a.jx=a.jz=a.stagger=a.noSit=a.inX=a.inZ=0;a.netJoints=null;for(const n of a.parts)n.rotationQuaternion=null;a.wishX=a.wishZ=0;a.goal=null;a.serviceReach=null;a.servicePath=null;a.sweepTarget=null;a.lastSweep=-1;a.furnitureTask=null;a.furnitureRetry=0;a.voiceMemory=null;a.splashMemory=null;a.customerOrdered=false;a.waiterVisit=null;a.waiterChair=-1;a.waiterVisitSerial=0;a.waiterGreeted=false
+  releaseBody(a);a.freeUntil=0;a.busy=false;a.hard=false;a.seat=null;a.pose='stand';a.grip=null;a.pulledBy=null;a.hold=null;a.use=null;a.usePose=0;a.useStart=0;a.hit=0;a.lastShock=-1;a.jx=a.jz=a.stagger=a.noSit=a.inX=a.inZ=0;a.netJoints=null;for(const n of a.parts)n.rotationQuaternion=null;a.wishX=a.wishZ=0;a.goal=null;a.serviceReach=null;a.servicePath=null;a.sweepTarget=null;a.lastSweep=-1;a.furnitureTask=null;a.furnitureRetry=0;a.voiceMemory=null;a.splashMemory=null;a.customerOrdered=false;a.waiterVisit=null;a.waiterChair=-1;a.waiterVisitSerial=0;a.waiterGreeted=false;a.stairGuide=null
   a.root.rotationQuaternion=originQ()
  }
  held=null;accum=elapsed=seq=0;received=-1;ownerSim=false
@@ -1241,11 +1435,11 @@ function syncAuthority(){
  if(run)for(const f of props)f.drinking=f.sipContact=false
 }
 function sit(a,c){
- if(a.noSit>elapsed||!c||c.down||people().some(other=>other.seat===c)||dist(a.x,a.z,c)>1.35)return
+ if(a.noSit>elapsed||!c||c.down||people().some(other=>other.seat===c)||Math.abs(c.root.position.y-a.root.position.y)>.65||dist(a.x,a.z,c)>1.35)return
  a.seat=c;a.pose='sit';a.sitStart=elapsed;a.settled=false;a.chairTouch=-1;newWaiterVisit(a,c)
 }
 function canSit(a,c){
- return !a.hard&&!a.grip&&!a.pulledBy&&!a.busy&&!a.hold?.startsWith("person:")&&!a.hold?.startsWith("piece:")&&a.noSit<=elapsed&&chairs.includes(c)&&!c.down&&!c.pulledBy&&!c.owner&&dist(a.x,a.z,c)<=1.35&&!people().some(other=>other.seat===c)
+ return !a.hard&&!a.grip&&!a.pulledBy&&!a.busy&&!a.hold?.startsWith("person:")&&!a.hold?.startsWith("piece:")&&a.noSit<=elapsed&&chairs.includes(c)&&!c.down&&!c.pulledBy&&!c.owner&&Math.abs(c.root.position.y-a.root.position.y)<.65&&dist(a.x,a.z,c)<=1.35&&!people().some(other=>other.seat===c)
 }
 function chairFor(a){
  if(a.seat)return a.seat;
@@ -1300,7 +1494,7 @@ function buildPerson(a){
  if(!shapes){shapes=ragShapes();shapes.fore.filterMembershipMask=2}
  const c=a.seat
  if(c)a.yaw=c.root.rotationQuaternion.toEulerAngles().y
- a.root.position.copyFrom(c?c.root.position:here(a.x,a.z))
+ a.root.position.copyFrom(c?c.root.position:here(a.x,a.z,a.goal?.p.y??a.root.position.y))
  a.root.position.y+=c?-.26:.005
  a.root.rotationQuaternion=Q.RotationYawPitchRoll(a.yaw,0,0)
  a.rb=rigid(a.root,shapes.torso,17)
@@ -1318,7 +1512,7 @@ function buildPerson(a){
  }
  listen(a.rb)
  a.intent={x:0,z:0,time:0,phase:0,low:0,blocked:0,attempts:0,effort:0};a.retry=0
- a.climb=null;a.nextStep=0;a.floor=0;a.feet=[{},{}];a.stride=0;a.walk=0;a.links=[]
+ a.climb=null;a.nextStep=0;a.floor=levelFloor(a.root.position.x,a.root.position.z,a.root.position.y);a.feet=[{},{}];a.stride=0;a.walk=0;a.links=[]
  const torso={n:a.root,b:a.rb}
  function link(parent,part,shape,mass,angles,rotation){
   const pivot=part.position,n=new B.TransformNode('rag '+part.name,scene)
@@ -1348,8 +1542,8 @@ function ragPose(a,dt){
  // swivel upright or vanish, making a grounded get-up look like levitation.
  const p=a.root.position,q=a.root.rotationQuaternion;
  const up=q?V(0,1,0).applyRotationQuaternion(q):V(0,1,0),hip=p.add(up.scale(.88));
- const floor=hip.z<.2?.07:.13;
- const ground=Number.isFinite(a.floor)?Math.max(floor,a.floor):floor;
+ const floor=levelFloor(hip.x,hip.z,hip.y-.88);
+ const ground=a.rb&&Number.isFinite(a.floor)?Math.max(floor,a.floor):floor;
  a.shade.setEnabled(a.root.isEnabled());
  a.shade.position.set(hip.x,ground+.007,hip.z);
  a.shade.rotation.y=a.yaw;
@@ -1407,7 +1601,7 @@ function stepLeg(a,l,index,hip,yaw,dx,dz,dt){
   B.Vector3.LerpToRef(foot.start,aim,u*u*(3-2*u),foot.goal)
  }
  const g=foot.goal
- g.y=Math.max(a.floor,g.z<.2?.07:.13)+.051+.21*lift*a.stride
+ g.y=(inAnnex(g.x,g.z)?levelFloor(g.x,g.z,hip.y-.88):Math.max(a.floor,g.z<.2?.07:.13))+.051+.21*lift*a.stride
  const vel=foot.prev?pos.subtract(foot.prev).scale(1/dt):V()
  foot.prev=pos
  const target=g.subtract(pos).scale(air?28:22)
@@ -1549,11 +1743,12 @@ function surface(f,x,z,pad=0){
  return Math.abs(d.x)<.265+pad&&d.z>-.18-pad&&d.z<.255+pad?h:0
 }
 function traverse(a,hip,dx,dz,dt){
- const floor=hip.z<.2?.07:.13,speed=Math.hypot(dx,dz)
+ const floor=levelFloor(hip.x,hip.z,hip.y-.88),speed=Math.hypot(dx,dz)
  let ground=floor,nearest=null,best=2
  const free=(!a.hard||hip.y>floor+.65&&a.intent.effort>0)&&!a.seat&&!a.grip&&!a.hold&&!a.pulledBy&&!npcs.includes(a)
  const can=free&&a.intent.stuck&&a.intent.blocked>.29&&speed>.34&&elapsed>a.nextStep&&elapsed-a.support<.14
  for(const f of climbables){
+  if(inAnnex(hip.x,hip.z)&&Math.abs((f.root?.position.y??.13)-floor)>1)continue;
   const x=f.x-hip.x,z=f.z-hip.z,d=Math.hypot(x,z)
   if(!f.bar&&d>1.45)continue
   const h=surface(f,hip.x,hip.z,.055)
@@ -1646,7 +1841,7 @@ function heldTargets(a,f,yaw){
   right=B.Vector3.Lerp(right,target,a.usePose||0)
  }
  if(f.kind==='paper'&&!reading)right=world(V(.27,1.07,.20));
- if(f.kind==='spoon')right=world(V(.23,1.14,.28));
+ if(['spoon','saucepan','bottle','cloth'].includes(f.kind))right=world(V(.23,1.14,.28));
  if(f.kind==='broom'){
   const wave=a.use==='sweep'?Math.sin((elapsed-a.useStart)*Math.PI*2.7):0;
   right=world(a.use==='sweep'?V(.19+.22*wave,.89,.47):V(.30,1.13,.26));
@@ -1695,6 +1890,35 @@ function recoveryPose(a,hip,up,alt,v,ground,dt){
  const pitch=(initial+(.47-initial)*fold)*(1-smooth);
  return {r,contacts,feet,soles,goal,crouch,pitch,smooth};
 }
+// Optional contextual guidance just walks the real collision geometry.
+// The joystick can interrupt it at any time; no teleport or separate level.
+function stairAction(a){
+ if(a.hard||a.seat||a.grip||a.pulledBy||a.busy||a.stairGuide)return null;
+ const p=a.root.position;
+ if(p.y>-.28&&a.x>1.72&&a.x<3.25&&a.z>7.75&&a.z<9.04)return 'stairsDown';
+ if(p.y< -2.33&&a.x>.46&&a.x<1.78&&Math.abs(a.z-STAIR.z)<.68)return 'stairsUp';
+ return null
+}
+function beginStair(a,op){
+ if(stairAction(a)!==op||Math.hypot(a.wishX||0,a.wishZ||0)>.25)return false;
+ if(people().some(o=>o!==a&&o.stairGuide))return false;
+ const down=op==='stairsDown',path=[];
+ if(down){path.push(V(2.72,ANNEX.upper,8.80),stairPoint(0));for(let i=1;i<=STAIR.steps;i++)path.push(stairPoint(i/STAIR.steps));path.push(V(1.15,ANNEX.lower,STAIR.z))}
+ else{path.push(stairPoint(1));for(let i=STAIR.steps-1;i>=0;i--)path.push(stairPoint(i/STAIR.steps));path.push(V(2.72,ANNEX.upper,8.80),V(2.60,ANNEX.upper,8.00))}
+ a.stairGuide={path,index:0,limit:elapsed+24};return true
+}
+function stairSteering(a){
+ const g=a.stairGuide;if(!g)return null;
+ if(a.hard||a.grip||a.pulledBy||Math.hypot(a.wishX||0,a.wishZ||0)>.22||elapsed>g.limit){a.stairGuide=null;return null}
+ // A modest forward pace, narrower than the ordinary running stride.
+ while(g.index<g.path.length){
+  const p=g.path[g.index],dx=p.x-a.x,dz=p.z-a.z,d=Math.hypot(dx,dz);
+  if(d<.115){g.index++;continue}
+  const pace=Math.min(.68,d*4);a.yaw=Math.atan2(dx,dz);
+  return {x:dx/d*pace,z:dz/d*pace}
+ }
+ a.stairGuide=null;return null
+}
 function drive(a,dt){
  if(!a.rb)buildPerson(a)
  const b=a.rb,q=a.root.rotationQuaternion,p=a.root.position,v=b.getLinearVelocity()
@@ -1703,11 +1927,11 @@ function drive(a,dt){
   const point=pointOf(a.grip.target,a.grip.offset)
   a.yaw=Math.atan2(point.x-a.x,point.z-a.z)
  }
- const speed=Math.hypot(a.wishX||0,a.wishZ||0)
+ const guide=stairSteering(a),speed=Math.hypot(guide?.x??a.wishX??0,guide?.z??a.wishZ??0)
  stepUse(a,dt,speed);
  if(a.seat&&speed>.1)stand(a)
  if(up.y<.59)fall(a)
- let c=a.seat,dx=a.wishX||0,dz=a.wishZ||0,weight=0
+ let c=a.seat,dx=guide?.x??a.wishX??0,dz=guide?.z??a.wishZ??0,weight=0
  if(a.grip){dx*=.68;dz*=.68}
  if(a.pulledBy&&!a.hard){dx*=.58;dz*=.58}
  if(a.hold?.startsWith('plant')){dx*=.75;dz*=.75}
@@ -1892,7 +2116,7 @@ function resolvePeople(dt){
   if(force<.12)continue
   const dx=a.jx/force,dz=a.jz/force
   if(a.grip||a.pulledBy)continue
-  const hit=actors.find(o=>o!==a&&dist(a.x,a.z,o)<.74&&(a.x-o.x)*dx+(a.z-o.z)*dz>.15)
+  const hit=actors.find(o=>o!==a&&Math.abs(a.root.position.y-o.root.position.y)<.88&&dist(a.x,a.z,o)<.74&&(a.x-o.x)*dx+(a.z-o.z)*dz>.15)
   if(hit){
    const into=-(a.inX*dx+a.inZ*dz)
    const severity=Math.max(force,(into+hit.inX*dx+hit.inZ*dz)*.72)
@@ -1930,7 +2154,7 @@ function letGo(a){
 function catchObject(a,f,preferredOffset){
  if(f.freeUntil>elapsed||!f.rb||a===f||a.hold||a.pulledBy||f.pulledBy||f.grip||a.seat===f)return
  const offset=preferredOffset||anchor(a,f),point=pointOf(f,offset)
- if(Math.hypot(a.x-point.x,a.z-point.z)>1.22)return
+ if(Math.hypot(a.x-point.x,a.z-point.z)>1.22||point.y<a.root.position.y-.55||point.y>a.root.position.y+2.0)return
  wakeRest(f);stand(a);a.grip={target:f,x:f.x,z:f.z,offset,since:elapsed};a.hold=gripID(f);f.pulledBy=a
  if(a===local)held=f;
  if(f.parts)reactVoice(f,'irritation',.44)
@@ -1987,9 +2211,10 @@ function eligibleNearby(){
   if(held&&(!chairs.includes(f)||!canSit(local,f)))continue
   const big=heavy(f),p=big?pointOf(f,anchor(local,f)):f.kind==='broom'?pointOf(f,V(0,.55,0)):f.root.position
   const x=p.x-local.x,z=p.z-local.z,d=Math.hypot(x,z)
-  if(d>(big?1.04:1.18)||d<.045)continue
+  if(d>(big?1.04:1.18)||d<.045||p.y<local.root.position.y-.36||p.y>local.root.position.y+1.92)continue
   // A transparent camera wall still prevents reaching an item through it.
   if(colliders.some(c=>c.z<.15||c.z>7.3||Math.abs(c.x)>4.8 ? [0.25,.5,.75].some(t=>Math.abs(local.x+x*t-c.x)<c.w/2&&Math.abs(local.z+z*t-c.z)<c.d/2):false))continue
+  if(inAnnex(local.x,local.z)&&annexSolids.some(c=>!c.floor&&c.h>1.6&&overlaps(local.root.position.add(V(0,1,0)),p,[V(c.x-c.w/2,c.y-c.h/2,c.z-c.d/2),V(c.x+c.w/2,c.y+c.h/2,c.z+c.d/2)],0,.97)))continue;
   list.push({f,big,x,z,d})
  }
  return list
@@ -2045,6 +2270,12 @@ function gripTransform(f,a,physical=true){
   rot=pastryRotation(yaw,a.use==='eat'?a.usePose||0:0);grip=pastryGrip()
  }else if(f.kind==='paper'){
   rot=Q.RotationYawPitchRoll(yaw,a.id.startsWith('npc')&&a.seat&&!a.use?0:-1.08,a.id.startsWith('npc')&&a.seat&&!a.use?0:.1);grip=V(.10,.014,-.12)
+ }else if(f.kind==='saucepan'){
+  rot=Q.RotationYawPitchRoll(yaw+Math.PI/2,0,0);grip=V(.29,.123,0)
+ }else if(f.kind==='bottle'){
+  rot=Q.RotationYawPitchRoll(yaw,0,0);grip=V(0,.16,0)
+ }else if(f.kind==='plate'){
+  rot=Q.RotationYawPitchRoll(yaw,0,0);grip=V(.14,.031,0)
  }else if(f.kind==='spoon'){
   rot=Q.RotationYawPitchRoll(yaw,-.20,0);grip=V(0,.02,-.07)
  }else if(f.kind==='broom'){
@@ -2055,7 +2286,7 @@ function gripTransform(f,a,physical=true){
   grip=V(0,gripHeight,0);
   let dir=V(-.10,1,-.16).applyRotationQuaternion(Q.RotationYawPitchRoll(yaw,0,0)).normalize();
   if(sweeping){
-   const [x,z]=a.sweepTarget,floor=z<.2?.075:.135;
+   const [x,z]=a.sweepTarget,floor=levelFloor(x,z,a.root.position.y)+.005;
    const wave=Math.sin((physical||ownerSim?elapsed-a.useStart:performance.now()/1000)*Math.PI*2.7);
    const b=V(x+Math.cos(yaw)*wave*.22,floor+.02,z-Math.sin(yaw)*wave*.22);
    const v=right.subtract(b),horizontal=Math.hypot(v.x,v.z),dy=clamp((right.y-floor-.02)/gripHeight,.25,1),r=Math.sqrt(Math.max(0,1-dy*dy));
@@ -2095,10 +2326,10 @@ function carry(f,a,dt){
   }
  }
  if(f.kind==='broom'&&a.use==='sweep'&&a.sweepTarget&&elapsed-a.lastSweep>.27){
-  const p=f.root.position,ground=p.z<.2?.07:.13;
+  const p=f.root.position,ground=levelFloor(p.x,p.z,p.y);
   if(p.y<ground+.22&&p.y>ground-.25&&Math.hypot(p.x-a.x,p.z-a.z)<1.25){
-   a.lastSweep=elapsed;const count=clearMessAt(p.x,p.z,.52);
-   if(count)send('clean',{by:id,x:p.x,z:p.z})
+   a.lastSweep=elapsed;const count=clearMessAt(p.x,p.z,.52,ground);
+   if(count)send('clean',{by:id,x:p.x,z:p.z,y:ground})
   }
  }
  f.drinking=f.sipContact=false;
@@ -2119,7 +2350,7 @@ function releaseHeld(f){
  f.owner=null;f.drinking=f.sipContact=false;f.sipRemaining=0;paperOpen(f,false);
  if(!f.used&&!f.rb){
   if(f.kind==='broom'){
-   const base=f.root.position,ground=base.z<.2?.07:.13,lowest=objectLowest(f);
+   const base=f.root.position,ground=levelFloor(base.x,base.z,base.y),lowest=objectLowest(f);
    // The held brush can graze the floor during a sweep; do not create a
    // rigid body already penetrating the pavement and catapult it upward.
    if(lowest<ground+.005)base.y+=ground+.005-lowest;
@@ -2140,6 +2371,7 @@ function request(op,f){
 function act(a,op,f){
  if(a?.pulledBy&&op==='escape'){letGo(a.pulledBy);a.freeUntil=elapsed+1.5;return}
  if(!a||a.hard&&op!=='drop')return
+ if(op==='stairsDown'||op==='stairsUp'){beginStair(a,op);return}
  if(op==='stand'){stand(a);return}
  if(op==='callWaiter'){callWaiter(a);return}
  if(['orderCoffee','orderCroissant','orderBoth'].includes(op)){acceptOrder(a,op);return}
@@ -2164,7 +2396,7 @@ function act(a,op,f){
  }
  if(op==='grab'){
   if(heavy(f)){catchObject(a,f);return}
-  if(!f||f.i<15||a.hold||f.owner||f.used||dist(a.x,a.z,f.kind==='broom'?pointOf(f,V(0,.55,0)):f.root.position)>1.55)return
+  if(!f||f.i<15||a.hold||f.owner||f.used||f.root.position.y<a.root.position.y-.5||f.root.position.y>a.root.position.y+1.95||dist(a.x,a.z,f.kind==='broom'?pointOf(f,V(0,.55,0)):f.root.position)>1.55)return
   endUse(a);releaseBody(f);f.lastCarry=null;f.holdVelocity=null;f.delivered=null;a.hold=f.id;f.owner=a.id;if(a===local)held=f;return
  }
  const p=props.find(o=>o.owner===a.id)
@@ -2199,7 +2431,7 @@ function makeItemBody(f,released=false){
 function scatter(f,p){
  if(f.liquid){coffeeDrip(f,f.liquid.fill);f.liquid.fill=0;f.liquid.mesh.setEnabled(false)}
  cafeAudio?.effect('break',p.x,p.z,.57)
- const floor=p.z<.2?.07:.13
+ const floor=levelFloor(p.x,p.z,p.y)
  for(let i=0;i<7;i++){
   if(fragments.length>=56){fragments[0].shard.dispose();fragments.shift()}
   const angle=(i+.18*f.i)*2.4,r=.44+(i%4)*.33
@@ -2293,7 +2525,7 @@ function stabilizeRest(f,actors,dt){
  const horizontal=restLinear.x*restLinear.x+restLinear.z*restLinear.z,spin=restAngular.lengthSquared();
  // Keep ordinary collision and deliberate pushes completely dynamic.
  // Only a small sustained drift on a supporting surface may be arrested.
- if(horizontal>.075*.075||Math.abs(restLinear.y)>.065||spin>.20*.20||Math.abs(objectLowest(f)-(p.z<.2?.07:.13))>.045){
+ if(horizontal>.075*.075||Math.abs(restLinear.y)>.065||spin>.20*.20||Math.abs(objectLowest(f)-levelFloor(p.x,p.z,p.y))>.045){
   f.quietTime=0;return
  }
  const seated=quietSeatedSupport(f,actors);
@@ -2342,7 +2574,7 @@ function simulate(dt){
   if(!p.rb||p.owner)continue
   if(p.crack){breakItem(p);continue}
   const v=p.root.position
-  if(v.y< -1||Math.abs(v.x)>5.2||Math.abs(v.z)>7.6){releaseBody(p);v.set(0,1,-1);makeItemBody(p)}
+  if(v.y< -3.4||Math.abs(v.x)>5.2||v.z< -5.8||v.z>12.55){releaseBody(p);v.set(0,1,-1);makeItemBody(p)}
 
  }
 }
@@ -2386,7 +2618,7 @@ function restoreCafeWorld(state){
  const byKey=new Map(things.map(f=>[saveKey(f),f]));
  for(const o of state.objects.slice(0,150)){
   const f=byKey.get(o?.key),r=o?.pose;
-  if(!f||!Array.isArray(r)||r.length!==7||!r.every(n=>Number.isInteger(n)&&Math.abs(n)<32000)||Math.abs(r[0])>10000||r[1]< -1000||r[1]>6000||Math.abs(r[2])>10000||Math.hypot(...r.slice(3))<500)continue;
+  if(!f||!Array.isArray(r)||r.length!==7||!r.every(n=>Number.isInteger(n)&&Math.abs(n)<32000)||Math.abs(r[0])>10000||r[1]< -3400||r[1]>6000||Math.abs(r[2])>13000||Math.hypot(...r.slice(3))<500)continue;
   releaseBody(f);f.root.position.copyFrom(readVector(r.slice(0,3)));f.root.rotationQuaternion.set(...r.slice(3).map(n=>n/1000)).normalize();
   f.owner=null;f.goal=null;f.used=!!o.used;f.replaceAt=f.used&&Number(o.replace)>0?elapsed+clamp(Number(o.replace),.01,60):0;f.root.setEnabled(!f.used);paperOpen(f,false);
   if(f.i<15)locate(f);
@@ -2502,14 +2734,14 @@ function listen(ch){
  })
  ch.on('broadcast',{event:'act'},({payload:p})=>{
   if(!p||host!==id||!players.includes(p.by)||!start)return
-  if(!['drop','escape','grab','sit','stand','read','stopRead','drink','eat','sweep','orderCoffee','orderCroissant','orderBoth','callWaiter'].includes(p.op))return
+  if(!['drop','escape','grab','sit','stand','read','stopRead','drink','eat','sweep','orderCoffee','orderCroissant','orderBoth','callWaiter','stairsDown','stairsUp'].includes(p.op))return
   const actor=getPlayer(p.by);
   if((p.op==='callWaiter'||p.op.startsWith('order'))&&Number.isInteger(p.visit)&&p.visit!==actor.waiterVisitSerial)return;
   act(actor,p.op,p.op==='grab'&&p.person?people().find(a=>a.id===p.person):Number.isInteger(p.i)?things[p.i]:null)
  })
  ch.on('broadcast',{event:'clean'},({payload:p})=>{
-  if(!p||p.by!==host||host===id||![p.x,p.z].every(Number.isFinite)||Math.abs(p.x)>5.5||p.z< -5.8||p.z>7.5)return;
-  clearMessAt(p.x,p.z)
+  if(!p||p.by!==host||host===id||![p.x,p.z].every(Number.isFinite)||Math.abs(p.x)>5.5||p.z< -5.8||p.z>12.55)return;
+  const y=Number.isFinite(p.y)?p.y:.13;if(y< -3||y>.30)return;clearMessAt(p.x,p.z,.62,y)
  })
  ch.on('broadcast',{event:'frame'},({payload:p})=>{
   if(!p||p.by!==host||host===id||!Number.isFinite(p.seq)||!Array.isArray(p.objects)||!Array.isArray(p.actors))return
@@ -2872,13 +3104,13 @@ function serveCustomer(waiter){
 }
 // A visible sweeping task consumes existing mess, not an instant global
 // reset. Dirty patches and fragments are bounded and await a free waiter.
-function clearMessAt(x,z,radius=.62){
+function clearMessAt(x,z,radius=.62,ground=levelFloor(x,z,.13)){
  let count=0;
  for(let i=coffeeEffects.length-1;i>=0;i--){const d=coffeeEffects[i],p=d.mesh.position;
-  if(d.puddle&&!d.support&&p.y<.28&&Math.hypot(p.x-x,p.z-z)<radius){d.mesh.dispose();coffeeEffects.splice(i,1);count++}
+  if(d.puddle&&!d.support&&Math.abs(p.y-ground)<.23&&Math.hypot(p.x-x,p.z-z)<radius){d.mesh.dispose();coffeeEffects.splice(i,1);count++}
  }
  for(let i=fragments.length-1;i>=0;i--){const f=fragments[i],p=f.shard.position;
-  if(f.still&&Math.hypot(p.x-x,p.z-z)<radius){f.shard.dispose();fragments.splice(i,1);count++}
+  if(f.still&&Math.abs(p.y-ground)<.23&&Math.hypot(p.x-x,p.z-z)<radius){f.shard.dispose();fragments.splice(i,1);count++}
  }
  return count
 }
@@ -2893,8 +3125,8 @@ function cancelCleaning(a){
 }
 function cleanupTarget(a){
  const spots=[];
- for(const f of fragments)if(f.still&&dist(a.x,a.z,f.shard.position)<5.5){const p=f.shard.position;spots.push({x:p.x,z:p.z,score:dist(a.x,a.z,p)-1.9})}
- for(const d of coffeeEffects)if(d.puddle&&!d.support&&d.mesh.position.y<.28&&dist(a.x,a.z,d.mesh.position)<5){const p=d.mesh.position;spots.push({x:p.x,z:p.z,score:dist(a.x,a.z,p)})}
+ for(const f of fragments)if(f.still&&f.shard.position.y>-.25&&f.shard.position.z<7.3&&dist(a.x,a.z,f.shard.position)<5.5){const p=f.shard.position;spots.push({x:p.x,z:p.z,score:dist(a.x,a.z,p)-1.9})}
+ for(const d of coffeeEffects)if(d.puddle&&!d.support&&d.mesh.position.y>-.25&&d.mesh.position.y<.28&&d.mesh.position.z<7.3&&dist(a.x,a.z,d.mesh.position)<5){const p=d.mesh.position;spots.push({x:p.x,z:p.z,score:dist(a.x,a.z,p)})}
  spots.sort((a,b)=>a.score-b.score);return spots[0]
 }
 function cleaningPhase(phase,seconds=30){
@@ -2992,7 +3224,7 @@ function furnitureHands(a,yaw){
  const side=V(Math.cos(yaw),0,-Math.sin(yaw)),left=right.subtract(side.scale(f.table?.34:.26));
  return {right:armAngles(a,1,right,yaw),left:armAngles(a,0,left,yaw)}
 }
-function furnitureFloor(f){return f.z<.2?.07:.13}
+function furnitureFloor(f){return levelFloor(f.x,f.z,f.root.position.y)}
 function furnitureCenter(f){const c=f.tidyCenter||V(0,f.table?.52:.51,0);return pointOf(f,c)}
 function handleEdge(a,f){
  const legal=f.table?[V(.52,.76,0),V(-.52,.76,0),V(0,.76,.52),V(0,.76,-.52),V(0,.12,0)]:[V(-.20,.98,-.235),V(.20,.98,-.235),V(-.20,.53,.19),V(.20,.53,.19),V(0,.50,-.22)];
@@ -3382,7 +3614,7 @@ function think(a,i){
    return
   }
   if(elapsed>(mind.cleanAfter||0)){
-   const spill=props.find(p=>!p.used&&!p.owner&&!p.pulledBy&&['coffee','spoon','paper','croissant'].includes(p.kind)&&p.root.position.y<.33&&p.rb&&p.rb.getLinearVelocity().lengthSquared()<.1&&dist(a.x,a.z,p.root.position)<5)
+   const spill=props.find(p=>!p.used&&!p.owner&&!p.pulledBy&&['coffee','spoon','paper','croissant'].includes(p.kind)&&p.root.position.y>-.25&&p.root.position.z<7.3&&p.root.position.y<.33&&p.rb&&p.rb.getLinearVelocity().lengthSquared()<.1&&dist(a.x,a.z,p.root.position)<5)
      ||props.find(p=>p.kind==='coffee'&&!p.used&&!p.owner&&p.rb&&p.liquid.fill<.035&&p.root.position.z<5.3&&p.root.position.y>.65&&p.root.position.y<1.3&&dist(a.x,a.z,p.root.position)<4.3&&tables.some(t=>!t.down&&dist(t.x,t.z,p.root.position)<.58&&!people().some(o=>o.seat&&tableOfChair(o.seat)===t||o!==a&&dist(t.x,t.z,o)<1.45)))
    if(spill){
     if(mind.spill!==spill){mind.spill=spill;mind.giveUp=elapsed+7}
@@ -3419,7 +3651,7 @@ function tickWorld(dt,now){
  espressoStream.setEnabled(service?.phase==='brew'&&!npcs.find(n=>n.waiter)?.hard);
  updateChips(dt);coffeeEffectsTick(dt)
  const actors=people();
- for(const f of pieces)f.shade.position.set(f.x,f.z<.2?.076:.137,f.z)
+ for(const f of pieces)f.shade.position.set(f.x,levelFloor(f.x,f.z,f.root.position.y)+.007,f.z)
  for(const a of actors)pose(a,dt)
  for(const f of props){
   const a=f.owner&&actors.find(o=>o.id===f.owner);
@@ -3497,6 +3729,7 @@ function useAction(){
 }
 $('seatAction').onclick=seatAction;$('useAction').onclick=useAction;
 $('callWaiter').onclick=()=>request('callWaiter');
+$('stairsAction').onclick=()=>{const op=stairAction(local);if(op)request(op)};
 for(const [button,op] of [['orderCoffee','orderCoffee'],['orderCroissant','orderCroissant'],['orderBoth','orderBoth']])$(button).onclick=()=>request(op);
 function contextualActions(){
  const offered=serviceOffer(local),options=orderMask(local),serviceBar=$('serviceActions');
@@ -3508,6 +3741,7 @@ function contextualActions(){
  $('serviceLabel').hidden=!offered;
  setText('serviceLabel',offered&&!options?'Waiter: Out of stock':'Waiter:');
  $('orderCoffee').hidden=!(options&1);$('orderCroissant').hidden=!(options&2);$('orderBoth').hidden=options!==3;serviceBar.hidden=!offered&&caller.hidden;
+ const stair=stairAction(local);$('stairsRow').hidden=!stair;if(stair)setText('stairsAction',stair==='stairsDown'?'Go downstairs':'Go upstairs');
  const seatButton=$('seatAction'),seatBar=$('chairActions'),useButton=$('useAction'),grab=$('grab'),bar=$('actions')
  const eligible=eligibleNearby();
  if(tapped&&!eligible.some(({f})=>f===tapped))tapped=null;
@@ -3595,11 +3829,25 @@ function orbit(dt){
  if(Math.abs(camera.fov-lens)<.0004)camera.fov=lens;
  angle+=(camYaw-angle)*k;elevation+=(pitch-elevation)*k
  const torso=V(0,1.16,0).applyRotationQuaternion(local.root.rotationQuaternion).addInPlace(local.root.position)
- const target=V(local.x,clamp(torso.y-.14,.62,2.65),local.z)
+ const base=levelFloor(local.x,local.z,local.root.position.y),target=V(local.x,clamp(torso.y-.14,base+.49,base+2.52),local.z)
  if(!focus||B.Vector3.DistanceSquared(target,focus)>4)focus=target
  else B.Vector3.LerpToRef(focus,target,1-Math.exp(-14*dt),focus)
- const reach=CAMERA_RANGE*Math.cos(elevation)
- camera.position.set(focus.x-Math.sin(angle)*reach,Math.max(.29,focus.y+CAMERA_RANGE*Math.sin(elevation)),focus.z-Math.cos(angle)*reach)
+ const underground=base<-.35,inside=inAnnex(local.x,local.z);
+ let range=inside?(underground?Math.max(2.85,CAMERA_RANGE+base*.72):3.75):CAMERA_RANGE;
+ if(inside){
+  const desired=V(focus.x-Math.sin(angle)*range*Math.cos(elevation),focus.y+range*Math.sin(elevation),focus.z-Math.cos(angle)*range*Math.cos(elevation));
+  // The café counter and kitchen equipment are never made transparent.
+  // Keep the eye on their near side if they interrupt the annex camera.
+  const obstacles=[{x:2.9,y:.78,z:6.05,w:3.65,h:1.48,d:1.15},...annexSolids.filter(c=>!c.floor&&c.h<2.5&&c.y>-.25&&c.w>.45&&c.d>.40)];
+  for(const c of obstacles){
+   const bounds=[V(c.x-c.w/2,c.y-c.h/2,c.z-c.d/2),V(c.x+c.w/2,c.y+c.h/2,c.z+c.d/2)];
+   if(!overlaps(focus,desired,bounds,0,1))continue;
+   let lo=0,hi=1;for(let i=0;i<8;i++){let m=(lo+hi)/2;if(overlaps(focus,desired,bounds,0,m))hi=m;else lo=m}
+   range=Math.min(range,Math.max(1.8,(lo-.05)*B.Vector3.Distance(focus,desired)))
+  }
+ }
+ const reach=range*Math.cos(elevation);
+ camera.position.set(focus.x-Math.sin(angle)*reach,Math.max(base+.16,focus.y+range*Math.sin(elevation)),focus.z-Math.cos(angle)*reach)
  camera.setTarget(focus)
  fadeScreens(target,dt)
 }
