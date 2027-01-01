@@ -1,0 +1,133 @@
+// Loaded only in the offline renderer, after game.js. No network or saved state.
+window.studio = (() => {
+  let time = 0, plan, events = [], last, log = [];
+  const objects = Object.fromEntries([
+    ...chairs.map((c,i)=>['chair'+i,c]), ...tables.map((c,i)=>['table'+i,c]),
+    ...props.map(p=>[p.id,p]), ['waiter',npcs.find(n=>n.waiter)]
+  ]);
+  function point(name) {
+    const subject = name === 'actor' ? local : objects[name];
+    if (!subject) throw Error('No subject '+name);
+    return subject.root.position;
+  }
+  function observe() {
+    return {time, position:point('actor').asArray(), seated:chairs.indexOf(local.seat),
+      holding:local.hold || !!local.grip, doing:local.use, fallen:!!local.hard,
+      offer:orderMask(local), reachable:eligibleNearby().map(({f})=>Object.keys(objects).find(k=>objects[k]===f)).filter(Boolean),
+      positions:Object.fromEntries(Object.entries(objects).map(([k,f])=>[k,f.root.position.asArray()]))};
+  }
+  function perform(cue) {
+    joy.x=joy.y=angle=0;
+    if (!cue) return;
+    const [start,op,target,speed=1] = cue;
+    const subject = objects[target];
+    if (op==='walk'||op==='face') {
+      const [x,z]=Array.isArray(target)?target:[point(target).x,point(target).z];
+      const dx=x-local.x,dz=z-local.z,d=Math.hypot(dx,dz);
+      if(op==='face'){if(!local.seat)local.yaw=Math.atan2(dx,dz);return}
+      const k=Math.min(speed,1,d*1.6)/Math.max(.001,d);
+      if(d>.09){joy.x=k*dx;joy.y=-k*dz}
+      return;
+    }
+    if(op==='wait'||last===start)return;
+    if(op==='sit'&&!canSit(local,subject))return;
+    if(op==='grab'&&!eligibleNearby().some(({f})=>f===subject))return;
+    if(op==='orderCoffee'&&!(orderMask(local)&1))return;
+    if(op==='callWaiter'&&waiterVisitState(local)!=='visited')return;
+    if(local.hard||local.busy)return;
+    if(!['grab','sit','stand','drop','drink','read','eat','orderCoffee','callWaiter','sweep','stopRead'].includes(op))
+      throw Error('Unknown action '+op);
+    request(op,subject);
+    last=start;
+    log.push({time,op,target});
+  }
+  function frameShot(shot,end){
+    const t=(time-shot.at)/(end-shot.at), ease=t*t*(3-2*t);
+    const lerp=(a,b)=>B.Vector3.Lerp(V(...a),V(...(b||a)),ease);
+    const eye=lerp(shot.eye,shot.to), aim=lerp(shot.aim,shot.pan);
+    if(shot.follow)eye.addInPlace(point(shot.follow));
+    if(shot.track)aim.addInPlace(point(shot.track));
+    camera.position.copyFrom(eye);
+    camera.fov=shot.fov||1.1;
+    camera.setTarget(aim);
+    fadeScreens(aim,1/30);
+  }
+  async function startFilm(recipe,width,height){
+    await window.LC_READY;
+    plan=recipe;
+    connect=()=>{players=[id];host=id;start=Date.now()};
+    begin();
+    engine.setHardwareScalingLevel(1);
+    engine.setSize(width,height);
+    await scene.whenReadyAsync();
+    for(let i=0;i<15;i++) update(1/30,1000+i*1000/30);
+    clearSelection();
+    events=[];
+    return observe();
+  }
+  // An indecisive customer. Pick a fresh, unoccupied seat each time, abandon
+  // unreachable goals and wait for actual contact before starting the pause.
+  const visited=new Set();
+  let goal, deadline=0, seatedAt, serial=0, shotAt=-10;
+  function improvise(){
+    const cue=(op,target,speed)=>[serial,op,target,speed];
+    if(local.hard)return cue('wait');
+    if(local.seat){
+      if(seatedAt===undefined){
+        seatedAt=time;
+        visited.add(local.seat);
+        serial++;
+      }
+      if(time-seatedAt<plan.pause)return cue('wait');
+      goal=null;
+      return cue('stand');
+    }
+    seatedAt=undefined;
+    if(!goal||time>deadline||goal.down||people().some(a=>a.seat===goal)){
+      if(goal)visited.add(goal);
+      const cost=c=>Math.hypot(local.x-c.x,local.z-c.z);
+      const free=chairs.filter(c=>!visited.has(c)&&!c.down&&!c.owner&&!people().some(a=>a.seat===c));
+      if(!free.length){visited.clear();return cue('wait')}
+      free.sort((a,b)=>cost(a)-cost(b));
+      goal=free[0];
+      serial++;
+      deadline=time+2.5+cost(goal);
+    }
+    const name='chair'+chairs.indexOf(goal);
+    if(canSit(local,goal))return cue('sit',name);
+    // Route via the central aisle when switching between street and room.
+    const outside=local.z<-.3, crossing=outside!==(goal.z<-.3);
+    if(crossing && Math.abs(local.x)>1.1 && Math.abs(local.z)>.45)
+      return cue('walk',[0,local.z],.8);
+    return cue('walk',crossing?[0, outside ? .65 : -.65]:name,.8);
+  }
+  function cut(){
+    if(time-shotAt<3)return;
+    const p=point('actor'), side=p.x>0?-1:1;
+    const interior=p.z>0;
+    const z=interior?Math.min(4.6,p.z+2.65):Math.max(-6.7,p.z-2.9);
+    const h=local.seat?1.17:1.63;
+    const eye=[p.x+side*2.5,h,z];
+    plan.shots.push({at:time,eye,to:[eye[0]-.4*side,h-.06,z],track:'actor',aim:[0,.97,0],fov:1.18});
+    shotAt=time;
+  }
+  function step(index,render=true){
+    time=index/30;
+    if(plan.autoCamera)cut();
+    const cue=plan.actor==="indecisive"?improvise():plan.actions.findLast(c=>c[0]<=time);
+    perform(cue);
+    update(1/30,1500+index*1000/30);
+    clearSelection();
+    const i=plan.shots.findLastIndex(s=>s.at<=time);
+    frameShot(plan.shots[i],plan.autoCamera ? Math.min(plan.duration,shotAt+3) : (plan.shots[i+1]?.at??plan.duration));
+    if(!render)return;
+    scene.render(false);
+    return canvas.toDataURL('image/jpeg',.96).split(',')[1];
+  }
+  function direct(at,{action,shot}){
+    if(action)plan.actions=[...plan.actions.filter(a=>a[0]<at),[at,...action]];
+    if(shot)plan.shots=[...plan.shots.filter(s=>s.at<at),{...shot,at}];
+  }
+  return {startFilm,observe,step,direct,record:(key,gain,pan,rate)=>events.push([time,key,gain,pan,rate]),
+    report:()=>({events,log,shots:plan.shots,actions:plan.actions})};
+})();
