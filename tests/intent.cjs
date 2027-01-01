@@ -1,7 +1,7 @@
 const game=require('./harness.cjs'),assert=require('node:assert/strict')
 ;(async()=>{
  const g=await game()
- g.element('solo').onclick()
+ g.element('enter').onclick()
  const crawl=g.go(`syncAuthority();(()=>{
   const a=local
   for(let i=0;i<50;i++)simulate(timestep)
@@ -24,7 +24,7 @@ const game=require('./harness.cjs'),assert=require('node:assert/strict')
  console.log('change course while down',crawl)
  assert.ok(crawl.forward>.2&&crawl.back>.25&&crawl.low>.75&&crawl.phase>6&&crawl.reach>.2)
  g.element('leave').onclick()
- g.element('solo').onclick()
+ g.element('enter').onclick()
  const pile=g.go(`syncAuthority();(()=>{
   const a=local
   for(const [j,f] of [chairs[6],tables[3],chairs[7]].entries()){

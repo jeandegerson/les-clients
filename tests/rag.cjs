@@ -1,7 +1,7 @@
 const game=require('./harness.cjs'),assert=require('node:assert/strict')
 ;(async()=>{
  const g=await game()
- g.element('solo').onclick()
+ g.element('enter').onclick()
  const result=g.go(`syncAuthority();(()=>{
  const a=local
  for(let i=0;i<80;i++)simulate(timestep)

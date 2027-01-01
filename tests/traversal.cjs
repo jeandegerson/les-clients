@@ -2,7 +2,7 @@ const game=require('./harness.cjs'),assert=require('node:assert/strict')
 ;(async()=>{
  const g=await game()
  for(const surface of ['tables[3]','chairs[6]','counter']){
-  g.element('solo').onclick()
+  g.element('enter').onclick()
   const result=g.go(`syncAuthority();(()=>{
    const a=local,f=${surface}
    a.x=f.x;a.z=f.z-2.17
@@ -22,7 +22,7 @@ const game=require('./harness.cjs'),assert=require('node:assert/strict')
   g.element('leave').onclick()
  }
  for(const direction of [-1,1]){
-  g.element('solo').onclick()
+  g.element('enter').onclick()
   const result=g.go(`syncAuthority();(()=>{
    const a=local
    for(let i=0;i<45;i++)simulate(timestep)
@@ -40,7 +40,7 @@ const game=require('./harness.cjs'),assert=require('node:assert/strict')
   assert.ok(result.down&&direction*result.shift>.12&&result.recovered)
   g.element('leave').onclick()
  }
- g.element('solo').onclick()
+ g.element('enter').onclick()
  const result=g.go(`syncAuthority();(()=>{
   const items=['coffee','plant','spoon','coffee'].map((kind,i)=>props.filter(p=>p.kind===kind)[i===3?1:0])
   items.forEach((p,i)=>{

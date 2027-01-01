@@ -1,7 +1,7 @@
 const game=require('./harness.cjs'),assert=require('node:assert/strict')
 ;(async()=>{
  const g=await game()
- g.element('solo').onclick()
+ g.element('enter').onclick()
  const steps=g.go(`syncAuthority();(()=>{
   const a=local,feet=[4,8].map(()=>({lift:0,plant:0,arm:0}))
   for(let i=0;i<104;i++){
@@ -23,7 +23,7 @@ const game=require('./harness.cjs'),assert=require('node:assert/strict')
  for(const foot of steps)assert.ok(foot.lift>.075&&foot.plant>=4&&foot.arm>.22)
  g.element('leave').onclick()
  for(const target of ['tables[3]','chairs[6]','npcs[2]',"getPlayer('abcd')"]){
-  g.element('solo').onclick()
+  g.element('enter').onclick()
   const drag=g.go(`syncAuthority();(()=>{
    const a=local,f=${target}
    if(f.parts){f.x=-.9;f.z=-2.6}

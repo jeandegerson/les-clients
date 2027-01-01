@@ -1,7 +1,7 @@
 const game=require('./harness.cjs'),assert=require('node:assert/strict')
 ;(async()=>{
  const g=await game()
- g.element('solo').onclick()
+ g.element('enter').onclick()
  const result=g.go(`syncAuthority();(()=>{
  const a=local,c=chairs[6]
  a.x=c.x;a.z=c.z-.85

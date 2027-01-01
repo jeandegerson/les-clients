@@ -1,5 +1,5 @@
 const game=require('./harness.cjs'),assert=require('node:assert/strict');
-(async()=>{let a=await game(),b=await game(),code='TEST'+Date.now().toString(36).toUpperCase();for(let g of [a,b]){g.element('room').value=code;g.element('join').onclick()}
+(async()=>{let a=await game({live:true}),b=await game({live:true}),code='TEST'+Date.now().toString(36).toUpperCase();for(let g of [a,b]){if(process.env.CAFE_PUBLIC_TEST==='1')g.element('enter').onclick();else g.go('begin('+JSON.stringify(code)+')')}
 let until=Date.now()+12000;while(Date.now()<until&&(!(a.d.state.start&&b.d.state.start)||a.d.remote.size!==1||b.d.remote.size!==1)){a.tick();b.tick();await new Promise(r=>setTimeout(r,140))}
 console.log('match state',a.d.state,b.d.state,'remote count',a.d.remote.size,b.d.remote.size);assert.equal(a.d.state.players.length,2);assert.equal(b.d.state.players.length,2);assert.ok(a.d.state.start);assert.ok(b.d.state.start);assert.equal(a.d.remote.size,1);assert.equal(b.d.remote.size,1);const [h,g]=a.go('authority()')?[a,b]:[b,a];
 h.go("tables[3].rb.applyImpulse(V(13,0,0),V(-2.9,.12,-2.75))")

@@ -3,7 +3,7 @@ const game=require('./harness.cjs'),assert=require('node:assert/strict')
 async function main(){
  const g=await game()
  for(const mode of ['idle','slow','glance','direct','head-on','seated']){
-  g.element('solo').onclick()
+  g.element('enter').onclick()
   const seated=mode==='seated',slow=mode==='slow'
   g.go(seated?'local.x=3.82;local.z=-4.6':
     'local.x=-.9;local.z=-4.2;npcs[2].x='+(mode==='glance'?-.49:-.9)+';npcs[2].z=-2.45')

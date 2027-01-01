@@ -2,7 +2,7 @@ const game=require('./harness.cjs'),assert=require('node:assert/strict')
 ;(async()=>{
  const a=await game(),run=a.go
  const outcomes=[];for(const height of [.12,.87]){
- a.element('solo').onclick();a.tick()
+ a.element('enter').onclick();a.tick()
  run('for(let i=0;i<90;i++)simulate(timestep)')
  run('tables[3].rb.applyImpulse(V(13,0,0),V(-2.9,'+height+',-2.75))')
  let t=performance.now()
@@ -10,7 +10,7 @@ const game=require('./harness.cjs'),assert=require('node:assert/strict')
  outcomes.push(a.d.tables[3].down);console.log(height,'table',a.d.tables[3].root.position.asArray(),'down',a.d.tables[3].down,'chair',a.d.chairs[7].x,'coffee',a.d.props.find(p=>p.id==='coffee3').root.position.asArray(),'ms/step',(performance.now()-t)/180)
  a.element('leave').onclick()
  }
- assert.notEqual(outcomes[0],outcomes[1]);a.element('solo').onclick()
+ assert.notEqual(outcomes[0],outcomes[1]);a.element('enter').onclick()
  run("npcs[2].x=-.9;npcs[2].z=-2.5;syncAuthority();local.wishZ=2.2;npcs[2].wishZ=-1.6;for(let i=0;i<45;i++){simulate(timestep);pose(local,timestep)}")
  assert.ok(a.d.local.links?.length===9);console.log('character collision',run('[local.hard,npcs[2].hard,local.root.rotationQuaternion.asArray(),npcs[2].root.rotationQuaternion.asArray()]'))
  run('local.wishZ=0;npcs[2].wishZ=0;for(let i=0;i<260;i++)simulate(timestep)')
