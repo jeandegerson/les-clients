@@ -4,91 +4,455 @@ const cafeAudio=window.CafeAudio?.create();
 if(!B){$('status').textContent='3D engine could not load. Please reload.';throw Error('Babylon unavailable')}
 const V=(x=0,y=0,z=0)=>new B.Vector3(x,y,z),canvas=$('view');
 let engine;try{engine=new B.Engine(canvas,false,{preserveDrawingBuffer:false,stencil:false,antialias:false,powerPreference:'low-power',doNotHandleContextLost:false})}catch(error){$('status').textContent='WebGL is unavailable here. Open this game in Safari or another WebGL-enabled browser.';$('enter').disabled=true;throw error}
-const scene=new B.Scene(engine);scene.clearColor=new B.Color4(.35,.67,.88,1);scene.fogMode=B.Scene.FOGMODE_LINEAR;scene.fogStart=25;scene.fogEnd=65;scene.fogColor=new B.Color3(.65,.72,.74);scene.skipPointerMovePicking=true;
+const scene=new B.Scene(engine);scene.clearColor=new B.Color4(.12,.55,.87,1);scene.fogMode=B.Scene.FOGMODE_LINEAR;scene.fogStart=32;scene.fogEnd=91;scene.fogColor=new B.Color3(.63,.72,.77);scene.skipPointerMovePicking=true;
 const camera=new B.FreeCamera('camera',V(0,4,-9),scene);camera.fov=.92;camera.minZ=.15;camera.maxZ=80;camera.setTarget(V(0,1,0));scene.activeCamera=camera;
-const sky=new B.HemisphericLight('sky',V(-.4,1,-.5),scene);sky.intensity=.84;sky.groundColor=new B.Color3(.47,.34,.23);
-const sun=new B.DirectionalLight('sun',V(.5,-1,.48),scene);sun.intensity=.65;sun.diffuse=new B.Color3(1,.79,.51);
+const sky=new B.HemisphericLight('sky',V(-.4,1,-.5),scene);sky.intensity=.86;sky.diffuse=new B.Color3(.91,.94,1);sky.groundColor=new B.Color3(.43,.30,.22);
+const sun=new B.DirectionalLight('sun',V(.64,-.83,.42),scene);sun.intensity=.91;sun.diffuse=new B.Color3(1,.83,.63);
 const mats={},staticMeshes=[],colliders=[],tables=[],chairs=[],props=[],npcs=[],remote=new Map();
 const color=h=>B.Color3.FromHexString(h);
-function mat(n,h,tex){let m=new B.StandardMaterial(n,scene);m.diffuseColor=color(h);m.specularColor=new B.Color3(.035,.035,.035);if(tex)m.diffuseTexture=tex;m.freeze();mats[n]=m;return m}
+function mat(n,h,tex,scale){let m=new B.StandardMaterial(n,scene);m.diffuseColor=color(h);m.specularColor=new B.Color3(.035,.035,.035);m.specularPower=32;if(tex)m.diffuseTexture=tex;if(scale)m.worldTile=scale;m.freeze();mats[n]=m;return m}
 function texture(n,draw,repeat=1){let t=new B.DynamicTexture(n,256,scene,false);let c=t.getContext();draw(c);t.update(false);t.wrapU=t.wrapV=B.Texture.WRAP_ADDRESSMODE;t.uScale=t.vScale=repeat;return t}
 let seed=19;function rnd(){seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296}
-const plaster=texture('limestone',c=>{c.fillStyle='#d7c2a1';c.fillRect(0,0,256,256);for(let i=0;i<4800;i++){let k=120+Math.floor(rnd()*75);c.fillStyle='rgba('+k+','+(k-12)+','+(k-24)+',.09)';c.fillRect(rnd()*256,rnd()*256,1+rnd()*12,1+rnd()*5)}for(let i=0;i<4;i++){c.strokeStyle='#a5947a80';c.lineWidth=1;c.beginPath();c.moveTo(0,i*64);c.lineTo(256,i*64);c.stroke();c.fillStyle='#f9e3bd55';c.fillRect(0,i*64+1,256,2);for(let j=0;j<3;j++)c.fillRect((j*96+i%2*48)%256,i*64,1,64)}},2);
-const pavers=texture('pavers',c=>{c.fillStyle='#625c54';c.fillRect(0,0,256,256);for(let y=0;y<8;y++)for(let x=-1;x<8;x++){let a=x*36+(y%2)*18,b=y*32,k=111+Math.floor(rnd()*37);c.fillStyle='rgb('+k+','+(k-5)+','+(k-12)+')';c.fillRect(a+1,b+1,34,30);c.fillStyle='#d3c4a340';c.fillRect(a+2,b+2,32,2)}},7);
-const tile=texture('tiles',c=>{c.fillStyle='#826044';c.fillRect(0,0,256,256);for(let y=0;y<8;y++)for(let x=0;x<8;x++){c.fillStyle=(x+y)%2?'#594a3e':'#d0b99a';c.fillRect(x*32,y*32,31,31)}},3);
-const wicker=texture('wicker',c=>{c.fillStyle='#c99b58';c.fillRect(0,0,256,256);for(let y=0;y<16;y++)for(let x=0;x<16;x++){c.fillStyle=(x+y)%2?'#6c2d24':'#e0bc83';c.fillRect(x*16+1,y*16+1,14,14)}});
-const sidewalk=texture('stone paving',c=>{
-c.fillStyle='#847767';c.fillRect(0,0,256,256)
-for(let i=0;i<4;i++)for(let j=-1;j<2;j++){
-let x=j*128+(i%2)*64,y=i*64,k=Math.floor(151+rnd()*19)
-c.fillStyle='rgb('+k+','+(k-10)+','+(k-22)+')';c.fillRect(x+1,y+1,126,62)
-c.fillStyle='#fff1cf42';c.fillRect(x+1,y+1,126,2)
+const rgb=(r,g,b)=>'rgb('+Math.round(r)+','+Math.round(g)+','+Math.round(b)+')';
+function patina(c,base,count=3600,range=36){
+ c.fillStyle=rgb(...base);c.fillRect(0,0,256,256);
+ for(let i=0;i<count;i++){let shade=(rnd()-.5)*range;c.fillStyle=rgb(base[0]+shade,base[1]+shade,base[2]+shade);c.fillRect(rnd()*256,rnd()*256,1+rnd()*3,1+rnd()*3)}
 }
-for(let i=0;i<7500;i++){c.fillStyle=rnd()>.5?'#49382b0b':'#ffe2bd18';c.fillRect(rnd()*256,rnd()*256,1+rnd()*9,1+rnd()*4)}
-},4);sidewalk.uScale=10;mat('paving','#ffffff',sidewalk);
-const sign=texture('sign',c=>{c.fillStyle='#512a21';c.fillRect(0,0,256,256);c.strokeStyle='#c3a56d';c.lineWidth=5;c.strokeRect(9,88,238,80);c.fillStyle='#f4dc9a';c.textAlign='center';c.font='bold 28px Georgia';c.fillText('CAFÉ',128,140)});
-mat('stone','#ffffff',plaster);mat('trim','#b7a385');mat('road','#b9b0a3',pavers);mat('tile','#ffffff',tile);mat('wood','#532c22');mat('oak','#99653a');mat('red','#7d2927');mat('brass','#bda06a');mat('metal','#272a27');mat('cream','#ebd4ad');mat('white','#f6e8d2');mat('window','#304653');mat('green','#394f35');mat('leaf','#657237');mat('roof','#474a52');mat('weave','#ffffff',wicker);mat('sign','#ffffff',sign);mat('coffee','#50301c');mat('pastry','#bc7732');mat('paper','#d5ccb0');mat('pink','#b46559');mat('shadow','#72675c');
-function mesh(type,n,p,s,m,parent=null,rot=null,stat=true){let a=type==='cyl'?B.MeshBuilder.CreateCylinder(n,{diameterTop:1,diameterBottom:1,height:1,tessellation:12},scene):type==='sphere'?B.MeshBuilder.CreateSphere(n,{diameter:1,segments:8},scene):B.MeshBuilder.CreateBox(n,{size:1},scene);a.position.copyFrom(p);a.scaling.copyFrom(s);if(rot)a.rotation.copyFrom(rot);a.material=mats[m]||m;if(parent)a.parent=parent;a.isPickable=false;if(stat&&!parent)staticMeshes.push(a);return a}
+function flecks(c,count=2600,tint='#51422c16'){for(let i=0;i<count;i++){c.fillStyle=tint;c.fillRect(rnd()*256,rnd()*256,1+rnd()*4,1+rnd()*3)}}
+const plaster=texture('weathered Paris limestone',c=>{
+ patina(c,[184,158,116],3500,23)
+ // Staggered ashlar, subtly bevelled edges, mineral colour and weather stains.
+ for(let row=0;row<5;row++)for(let k=-1;k<4;k++){
+  const x=k*86+(row%2)*43,y=row*51,w=85,h=50,shade=(rnd()-.5)*17
+  c.fillStyle=rgb(205+shade,181+shade,139+shade);c.fillRect(x+1,y+1,w-2,h-2)
+  c.fillStyle='#fff2d03c';c.fillRect(x+2,y+2,w-4,1);c.fillRect(x+2,y+3,1,h-5)
+  c.fillStyle='#67523448';c.fillRect(x+2,y+h-2,w-4,2);c.fillRect(x+w-2,y+2,2,h-3)
+ }
+ for(let i=0;i<3800;i++){let x=rnd()*256,y=rnd()*256;c.fillStyle=rnd()<.55?'#6649290c':'#fff1c519';c.fillRect(x,y,1+rnd()*7,1+rnd()*5)}
+ for(let i=0;i<18;i++){const x=rnd()*256,y=rnd()*256;for(let j=0;j<8;j++){c.fillStyle='#7257390c';c.fillRect(x+(rnd()-.5)*15,y+j*3,2+rnd()*5,6+rnd()*6)}}
+});
+const pavers=texture('worn street cobbles',c=>{
+ c.fillStyle='#48433e';c.fillRect(0,0,256,256);
+ for(let y=0;y<8;y++)for(let x=-1;x<9;x++){
+  let a=x*32+(y%2)*16,b=y*32,k=87+rnd()*35,w=29,h=28;
+  c.fillStyle='#282729';c.fillRect(a+1,b+2,w+1,h+2);
+  c.fillStyle=rgb(k+13,k+9,k+3);c.fillRect(a+2,b+2,w-2,h-2);
+  c.fillStyle=rgb(k+4,k,k-4);c.fillRect(a+3,b+5,w-4,h-8);
+  c.fillStyle='#e6cfa31b';c.fillRect(a+3,b+3,w-4,2);
+  c.fillStyle='#2c27294e';c.fillRect(a+3,b+h-3,w-3,2);
+  for(let i=0;i<22;i++){let q=k+(rnd()-.5)*31;c.fillStyle=rgb(q+8,q+4,q);c.fillRect(a+4+rnd()*(w-9),b+5+rnd()*(h-10),1+rnd()*3,1+rnd()*3)}
+ }
+});
+const tile=texture('old ivory and charcoal ceramic floor',c=>{
+ for(let y=0;y<8;y++)for(let x=0;x<8;x++){
+  const dark=(x+y)%2,k=(rnd()-.5)*14;
+  c.fillStyle=dark?rgb(80+k,69+k,58+k):rgb(187+k,157+k,115+k);c.fillRect(x*32,y*32,31,31);
+  c.fillStyle='#34291c45';c.fillRect(x*32+30,y*32,2,32);c.fillRect(x*32,y*32+30,32,2);
+  c.fillStyle='#fff3c527';c.fillRect(x*32+1,y*32+1,28,1)
+ }
+ flecks(c,2700,'#ead2ab14')
+});
+const wicker=texture('woven red and natural rattan',c=>{
+ const s=8;
+ // Interleaved strands give the chequered French bistro cane its diagonal weave.
+ for(let y=0;y<256;y+=s)for(let x=0;x<256;x+=s){
+  const u=Math.floor(x/16),v=Math.floor(y/16),red=((u+v)%2===0);
+  c.fillStyle=red?'#93452d':'#e0be7f';c.fillRect(x,y,s,s)
+  c.fillStyle=red?'#c27849':'#f4d69a';c.fillRect(x,y,7,2);c.fillRect(x,y,2,7);
+  c.fillStyle=red?'#542e26':'#957346';c.fillRect(x+6,y+1,2,7);c.fillRect(x+1,y+6,7,2)
+ }
+});
+const sidewalk=texture('Paris limestone pavement',c=>{
+ c.fillStyle='#71675a';c.fillRect(0,0,256,256)
+ for(let i=0;i<4;i++)for(let j=-1;j<3;j++){
+  const x=j*128+(i%2)*64,y=i*64,k=145+rnd()*20
+  c.fillStyle=rgb(k+10,k+1,k-11);c.fillRect(x+1,y+1,126,62);
+  c.fillStyle='#fff0ca35';c.fillRect(x+2,y+2,124,2);
+  c.fillStyle='#302b2842';c.fillRect(x+2,y+62,124,1)
+ }
+ flecks(c,5700,'#5f4b3616');flecks(c,3000,'#fff0cb13');
+ for(let i=0;i<13;i++){let x=rnd()*256,y=rnd()*256;c.strokeStyle='#655d4c3d';c.lineWidth=1;c.beginPath();c.moveTo(x,y);c.lineTo(x+12*rnd(),y+8*rnd());c.stroke()}
+});
+const woodgrain=texture('old varnished café wood',c=>{
+ c.fillStyle='#74462e';c.fillRect(0,0,256,256);
+ for(let i=0;i<400;i++){let x=rnd()*256,k=75+rnd()*55;c.fillStyle=rgb(k+17,k-9,k-22);c.fillRect(x,0,.4+rnd()*1.9,256)}
+ for(let i=0;i<900;i++){c.fillStyle=rnd()<.5?'#2e181414':'#e7a96f16';c.fillRect(rnd()*256,rnd()*256,1+rnd()*2,4+rnd()*24)}
+ for(let x=0;x<256;x+=64){c.fillStyle='#39201c77';c.fillRect(x,0,1,256);c.fillStyle='#d9a27035';c.fillRect(x+1,0,1,256)}
+});
+const canvasAwning=texture('faded terracotta awning cloth',c=>{
+ c.fillStyle='#872d20';c.fillRect(0,0,256,256)
+ for(let i=0;i<256;i+=2){c.fillStyle=i%8===0?'#b4553029':'#571c221c';c.fillRect(i,0,1,256)}
+ for(let i=0;i<1900;i++){c.fillStyle=rnd()>.5?'#f19c5410':'#4d1d1a10';c.fillRect(rnd()*256,rnd()*256,1+rnd()*3,1+rnd()*5)}
+});
+const slate=texture('aged slate mansards',c=>{
+ c.fillStyle='#484b4c';c.fillRect(0,0,256,256)
+ for(let y=0;y<8;y++)for(let x=-1;x<5;x++){let k=61+rnd()*25;let xx=x*64+(y%2)*32,yy=y*32;c.fillStyle=rgb(k,k+2,k+3);c.fillRect(xx+1,yy+1,62,30);c.fillStyle='#9d9e9a30';c.fillRect(xx+2,yy+2,60,1);c.fillStyle='#24272860';c.fillRect(xx+1,yy+29,62,2)}
+ flecks(c,2000,'#b7b6a80b')
+});
+const marble=texture('cream bistro marble',c=>{
+ patina(c,[218,203,168],4200,16)
+ for(let i=0;i<34;i++){let x=rnd()*256,y=rnd()*256;c.strokeStyle=i%3?'#9b805530':'#fff5d94c';c.lineWidth=.5+rnd()*1.3;c.beginPath();c.moveTo(x,y);c.lineTo(x+17,y-6);c.lineTo(x+35,y+2);c.lineTo(x+49,y-13);c.lineTo(x+78,y-21);c.stroke()}
+});
+const sign=texture('café gilded sign',c=>{
+ c.fillStyle='#56291f';c.fillRect(0,0,256,256);c.strokeStyle='#d4ae68';c.lineWidth=3;c.strokeRect(8,90,240,76)
+ c.fillStyle='#f2dba4';c.textAlign='center';c.font='bold 34px Georgia';c.fillText('CAFÉ',128,141)
+});
+const hangingSign=texture('painted vertical café blade sign',c=>{
+ c.fillStyle='#75251d';c.fillRect(0,0,256,256);c.strokeStyle='#e6bd74';c.lineWidth=6;c.strokeRect(19,9,218,238);
+ c.fillStyle='#f6dba5';c.textAlign='center';c.font='bold 48px Georgia';
+ for(let i=0;i<4;i++)c.fillText(['C','A','F','É'][i],128,55+i*59);
+});
+const brick=texture('terracotta chimney',c=>{
+ c.fillStyle='#997451';c.fillRect(0,0,256,256);for(let row=0;row<8;row++)for(let k=-1;k<4;k++){let x=k*86+(row%2)*43,y=row*32,shade=(rnd()-.5)*24;c.fillStyle=rgb(156+shade,111+shade,79+shade);c.fillRect(x+1,y+1,84,30)}flecks(c,1400,'#4e3c2d18')
+});
+const fineWood=texture('fine timber grain',c=>{patina(c,[117,77,47],2500,25);flecks(c,2000,'#2f201e15')});
+function photograph(tex,url){
+ if(typeof window.Image!=='function')return Promise.resolve(false);
+ return new Promise(resolve=>{
+  const im=new window.Image();let done=false;
+  const finish=ok=>{if(done)return;done=true;clearTimeout(timer);resolve(ok)};
+  const timer=setTimeout(()=>finish(false),4500);
+  im.onload=()=>{if(done)return;try{const c=tex.getContext();c.drawImage(im,0,0,256,256);tex.update(false);finish(true)}catch(e){finish(false)}};
+  im.onerror=()=>finish(false);im.src='art/'+url+'.jpg?v=0120'
+ })
+}
+const artReady=Promise.all([
+ photograph(plaster,'limestone'),photograph(pavers,'cobbles'),photograph(sidewalk,'pavement'),photograph(woodgrain,'mahogany'),photograph(fineWood,'wood')
+]);
+mat('stone','#ffffff',plaster,[3,3]);mat('innerstone','#c8ad83',plaster,[3,3]);mat('trim','#c7aa7d');mat('road','#ffffff',pavers,[2.5,2.5]);mat('tile','#ffffff',tile,[2,2]);mat('paving','#ffffff',sidewalk,[5.2,4.7]);
+mat('wood','#bf9b83',woodgrain,[1,1]);mat('oak','#c7aa87',fineWood,[.7,.7]);mat('darkwood','#552b22');
+mat('red','#ffffff',canvasAwning,[1.4,1.4]);mat('brick','#ffffff',brick,[1.9,1.2]);mat('brass','#d0a05a');mat('metal','#24272a');mat('cream','#efdfb9');mat('white','#e7dfcf');mat('window','#313d40');mat('glassblue','#526b71');mat('green','#435239');mat('leaf','#647b36');mat('leafdark','#344626');mat('leafsun','#728143');mat('roof','#ffffff',slate,[2.4,2.4]);mat('weave','#ffffff',wicker);mat('rattan','#bd8b43');mat('sign','#ffffff',sign);mat('bladeSign','#ffffff',hangingSign);mat('marble','#ffffff',marble);mat('coffee','#38251d');mat('pastry','#bf7b32');mat('pastrylight','#e2ad5c');mat('paper','#d6c9a7');mat('pink','#b55d55');mat('shadow','#615342');mat('carred','#842e28');mat('cargray','#727f7c');
+mat('lampglow','#ffe3a0');mats.lampglow.unfreeze();mats.lampglow.emissiveColor=color('#96602b');mats.lampglow.freeze();
+mat('glassamber','#c29255');mats.glassamber.unfreeze();mats.glassamber.alpha=.13;mats.glassamber.specularColor=color('#a78a60');mats.glassamber.backFaceCulling=false;mats.glassamber.freeze();
+mats.weave.unfreeze();mats.weave.backFaceCulling=false;mats.weave.freeze();
+function worldUV(mesh,scale,tile){
+ // Babylon's box faces have different UV orientations. Measure the actual
+ // textured edges so slabs and stone never stretch along long rectangular walls.
+ const uv=mesh.getVerticesData(B.VertexBuffer.UVKind),pos=mesh.getVerticesData(B.VertexBuffer.PositionKind);if(!uv||!pos)return
+ for(let i=0;i<pos.length/3;i+=4){
+  let u=1,v=1;
+  for(let j=i;j<i+4;j++)for(let k=j+1;k<i+4;k++){
+   const du=Math.abs(uv[2*j]-uv[2*k]),dv=Math.abs(uv[2*j+1]-uv[2*k+1]);
+   const length=Math.hypot((pos[3*j]-pos[3*k])*scale.x,(pos[3*j+1]-pos[3*k+1])*scale.y,(pos[3*j+2]-pos[3*k+2])*scale.z);
+   if(du>.1&&dv<.01)u=length/du;
+   if(dv>.1&&du<.01)v=length/dv;
+  }
+  for(let j=0;j<4;j++){uv[2*(i+j)]*=u/tile[0];uv[2*(i+j)+1]*=v/tile[1]}
+ }
+ mesh.setVerticesData(B.VertexBuffer.UVKind,uv)
+}
+function mesh(type,n,p,s,m,parent=null,rot=null,stat=true){
+ let a=type==='cyl'?B.MeshBuilder.CreateCylinder(n,{diameterTop:1,diameterBottom:1,height:1,tessellation:12},scene):type==='sphere'?B.MeshBuilder.CreateSphere(n,{diameter:1,segments:8},scene):B.MeshBuilder.CreateBox(n,{size:1},scene);
+ a.position.copyFrom(p);a.scaling.copyFrom(s);if(rot)a.rotation.copyFrom(rot);a.material=mats[m]||m;
+ if(type==='box'&&a.material.worldTile)worldUV(a,s,a.material.worldTile);
+ if(parent)a.parent=parent;a.isPickable=false;if(stat&&!parent)staticMeshes.push(a);return a
+}
 const box=(n,x,y,z,w,h,d,m,pa=null,r=null,st=true)=>mesh('box',n,V(x,y,z),V(w,h,d),m,pa,r,st), cyl=(n,x,y,z,w,h,d,m,pa=null,r=null,st=true)=>mesh('cyl',n,V(x,y,z),V(w,h,d),m,pa,r,st), sph=(n,x,y,z,w,h,d,m,pa=null,r=null,st=true)=>mesh('sphere',n,V(x,y,z),V(w,h,d),m,pa,r,st);
+// Low-poly custom geometry: rounded profiles use real tapered volumes rather
+// than uniform toy cylinders. Meshes are batched after construction.
+function visualSurface(n,positions,indices,uvs,m,parent=null,stat=true){
+ const o=new B.Mesh(n,scene),normals=[];B.VertexData.ComputeNormals(positions,indices,normals);
+ const data=new B.VertexData();data.positions=positions;data.indices=indices;data.normals=normals;data.uvs=uvs||Array.from({length:positions.length/3*2},()=>0);data.applyToMesh(o);
+ o.material=mats[m]||m;o.parent=parent;o.isPickable=false;if(stat&&!parent)staticMeshes.push(o);return o
+}
+function profile(n,rings,segments,m,parent=null,offset=V(),stat=true){
+ const pos=[],uv=[],idx=[];
+ for(let j=0;j<rings.length;j++){
+  const [y,rx,rz,cz=0,cx=0]=rings[j];
+  for(let k=0;k<segments;k++){let t=k*Math.PI*2/segments;pos.push(cx+rx*Math.cos(t),y,cz+rz*Math.sin(t));uv.push(k/segments,j/(rings.length-1))}
+ }
+ for(let j=0;j<rings.length-1;j++)for(let k=0;k<segments;k++){
+  const a=j*segments+k,b=j*segments+(k+1)%segments,c=a+segments,d=b+segments;idx.push(a,b,c,b,d,c)
+ }
+ for(const [r,reverse] of [[0,true],[rings.length-1,false]]){
+  const [y,,,cz=0,cx=0]=rings[r],center=pos.length/3;pos.push(cx,y,cz);uv.push(.5,.5)
+  for(let k=0;k<segments;k++){const a=r*segments+k,b=r*segments+(k+1)%segments;idx.push(...(reverse?[center,b,a]:[center,a,b]))}
+ }
+ const o=visualSurface(n,pos,idx,uv,m,parent,stat);o.position.copyFrom(offset);return o
+}
+function patch(n,points,m,parent=null,stat=true){
+ const pos=points.flat(),idx=[];for(let i=1;i<points.length-1;i++)idx.push(0,i,i+1);
+ return visualSurface(n,pos,idx,points.flatMap(p=>[p[0],p[1]]),m,parent,stat)
+}
+function rod(n,a,b,r,m,parent=null,stat=true){
+ const delta=b.subtract(a),length=delta.length(),dir=delta.scale(1/Math.max(.0001,length)),axis=B.Vector3.Cross(V(0,1,0),dir),dot=Math.max(-1,Math.min(1,dir.y));
+ const o=B.MeshBuilder.CreateCylinder(n,{diameter:2*r,height:length,tessellation:6,cap:B.Mesh.NO_CAP},scene);
+ o.position.set((a.x+b.x)/2,(a.y+b.y)/2,(a.z+b.z)/2);o.material=mats[m];o.parent=parent;o.isPickable=false;if(stat&&!parent)staticMeshes.push(o);
+ o.rotationQuaternion=axis.lengthSquared()<.000001?(dot<0?B.Quaternion.RotationAxis(V(1,0,0),Math.PI):B.Quaternion.Identity()):B.Quaternion.RotationAxis(axis.normalize(),Math.acos(dot));return o
+}
+function tube(n,points,r,m,parent=null,stat=true){
+ const o=B.MeshBuilder.CreateTube(n,{path:points,radius:r,tessellation:7,cap:B.Mesh.CAP_ALL},scene);o.material=mats[m];o.parent=parent;o.isPickable=false;if(stat&&!parent)staticMeshes.push(o);return o
+}
 function block(x,z,w,d){colliders.push({x,z,w,d})}
 box('street',0,-.10,0,44,.18,38,'road');box('sidewalk',0,.01,-2.7,18,.12,6.6,'paving');box('cafe tile',0,.08,3.85,10,.10,7.2,'tile');
-box('rear wall',0,1.7,7.5,10,3.4,.22,'stone');block(0,7.5,10,.25);box('left wall',-5,1.7,3.7,.22,3.4,7.6,'stone');block(-5,3.7,.25,7.6);box('right wall',5,1.7,3.7,.22,3.4,7.6,'stone');block(5,3.7,.25,7.6);
+box('rear wall',0,1.7,7.5,10,3.4,.22,'innerstone');block(0,7.5,10,.25);box('left wall',-5,1.7,3.7,.22,3.4,7.6,'innerstone');block(-5,3.7,.25,7.6);box('right wall',5,1.7,3.7,.22,3.4,7.6,'innerstone');block(5,3.7,.25,7.6);
 box('wainscot',0,.55,7.34,9.8,1.0,.08,'wood');box('left wood',-4.84,.55,3.7,.09,1,7.2,'wood');box('right wood',4.84,.55,3.7,.09,1,7.2,'wood');
 for(let x of [-4.85,-2.8,2.8,4.85]){box('front pilaster',x,1.55,.05,.18,3.1,.23,'wood');block(x,.05,.22,.22)}
-box('front lintel',0,3.05,.02,10,.45,.34,'wood');box('sign',0,3.15,-.18,4.6,1.02,.11,'sign');box('awning',0,3.18,-1.02,10.25,.12,2.05,'red',null,V(.18,0,0));box('awning valance',0,2.97,-2.04,10.25,.34,.13,'red');
+box('front lintel',0,3.05,.02,10,.45,.34,'wood');
+// A red projecting sign echoes the Parisian street reference without
+// implying an additional business or storefront interaction.
+box('blade sign mounting',4.66,3.85,-.26,.075,.075,.54,'metal');
+box('blade sign iron bracket',4.66,4.42,-.32,.07,.07,.68,'metal');
+box('vertical cafe sign',4.66,3.91,-.67,.095,1.21,.51,'bladeSign',null,V(0,.24,0));
+box('sign',0,3.15,-.18,4.6,1.02,.11,'sign');box('awning',0,3.17,-1.02,10.25,.105,2.23,'red',null,V(-.25,0,0));box('awning valance',0,2.76,-2.04,10.25,.36,.11,'red');box('awning piping',0,2.59,-2.105,10.25,.026,.030,'brass');
 for(let x of [-3.9,-1.7,1.7,3.9]){box('facade base',x, .39,.03,1.55,.7,.16,'wood');block(x,.03,1.55,.16)}
 // cutaway front windows so the café remains visible from the third-person camera
-for(let x of [-4.55,-3.4,-1.05,1.05,3.4,4.55]) box('window stile',x,1.5,.035,.065,2.3,.09,'wood');
-box('bar',2.9,.67,6.05,3.4,1.3,1.0,'wood');box('bar top',2.9,1.35,6.05,3.6,.12,1.16,'oak');block(2.9,6.05,3.65,1.15);
-for(let x of [1.6,2.7,3.8]){box('shelf',x,2.15,7.18,1.05,.09,.28,'oak');for(let j=0;j<4;j++)cyl('bottle',x-.4+j*.24,2.36,7.10,.11,.32,.11,j%2?'green':'coffee')}
+for(let x of [-4.55,-3.4,-1.05,1.05,3.4,4.55])box('window stile',x,1.56,.035,.072,2.45,.09,'darkwood');
+for(let x of [-3.88,-1.94,1.94,3.88]){box('café window glazing',x,1.71,.05,1.60,1.84,.018,'glassamber');box('front window frame lower',x,.80,-.08,1.76,.07,.21,'darkwood');box('front window frame upper',x,2.66,-.08,1.76,.075,.18,'darkwood')}
+box('bar',2.9,.67,6.05,3.4,1.3,1.0,'wood');box('bar top',2.9,1.35,6.05,3.6,.12,1.16,'marble');box('brass counter lip',2.9,1.29,5.47,3.61,.045,.035,'brass');rod('bar foot rail',V(1.18,.19,5.34),V(4.61,.19,5.34),.026,'brass');block(2.9,6.05,3.65,1.15);
+for(let x of [1.6,2.7,3.8]){
+ box('shelf',x,2.15,7.18,1.09,.085,.29,'oak');
+ for(let j=0;j<4;j++){
+  let xx=x-.39+j*.25,h=.24+(j%3)*.05;
+  profile('bottle',[[2.2,.051,.051],[2.2+h*.7,.046,.046],[2.2+h*.91,.024,.024],[2.2+h,.023,.023]],10,j%2?'green':'coffee',null,V(xx,0,7.09));
+  cyl('bottle label',xx,2.2+h*.41,7.09,.104,.075,.104,j%2?'cream':'paper');cyl('cork',xx,2.2+h+.014,7.09,.042,.035,.042,'brass')
+ }
+}
+box('back counter shelf',2.85,1.77,7.18,3.55,.06,.30,'darkwood');
+box('espresso machine body',3.84,1.65,6.12,.74,.44,.48,'metal');box('espresso machine front',3.84,1.67,5.865,.67,.34,.04,'brass');box('machine top',3.84,1.89,6.1,.76,.055,.51,'metal');
+for(const dx of [-.18,.18]){cyl('espresso group head',3.84+dx,1.61,5.78,.13,.09,.15,'brass');rod('portafilter handle',V(3.84+dx,1.55,5.78),V(3.84+dx+.13,1.55,5.52),.02,'metal')}
+cyl('cup on espresso machine',3.69,1.99,6.1,.14,.14,.14,'white');cyl('cup on espresso machine',3.90,1.99,6.1,.14,.14,.14,'white');
+
+for(let i=0;i<6;i++)cyl('stacked coffee saucers',1.33+i*.23,1.84,7.12,.17,.052,.17,'white');
 box('mirror',-2.7,2.0,7.23,2.4,1.15,.08,'brass');box('glass',-2.7,2,7.16,2.22,1,.06,'window');
 for(let x of [-4.8,-2.8,-.98,.98,2.8,4.8]){box('column',x,1.6,-.1,.105,3.2,.12,'wood');for(let y of [.14,.78,2.78])box('trim',x,y,-.11,.15,.065,.15,'brass')}
 for(let x of [-3.88,-1.9,1.9,3.88]){box('parapet',x,.84,-.07,1.8,.09,.24,'oak');box('pane rail',x,2.47,-.05,1.8,.08,.15,'wood')}
 for(let x of [1.58,2.44,3.30,4.16]){box('panel',x,.73,5.54,.78,1.0,.04,'oak');box('inset',x,.73,5.51,.68,.88,.045,'wood')}
-for(let x of [-4.7,4.7])for(let z of [1.8,4.3,6.6]){box('frame',x,1.96,z,.1,1.11,.85,'brass');box('print',x*.985,1.96,z,.07,.99,.74,'green');sph('sun',x*.975,2.13,z,.04,.31,.31,'cream')}
-for(let x of [-3,0,3]){cyl('lamp stem',x,2.9,4.1,.04,.65,.04,'metal');cyl('lamp shade',x,2.55,4.1,.44,.17,.44,'cream')}
-function building(x,z,w,h,d){box('building',x,h/2,z,w,h,d,'stone');box('cornice',x,h-.12,z,w+.18,.18,d+.2,'trim');box('roof',x,h+.35,z,w+.22,.72,d+.25,'roof');for(let fy=x===0?4.05:1.8;fy<h-.6;fy+=2.25){box('course',x,fy-.78,z-d/2-.04,w,.1,.09,'trim');for(let dx=-w/2+.8;dx<w/2-.35;dx+=1.55){let xx=x+dx,zz=z-d/2-.09;box('frame',xx,fy,zz,.85,1.42,.12,'trim');box('window',xx,fy,zz-.075,.66,1.21,.09,'window');box('muntin',xx,fy,zz-.13,.05,1.19,.04,'cream');box('sill',xx,fy-.68,zz-.12,.93,.10,.28,'trim');box('balcony',xx,fy-.59,zz-.28,.94,.07,.45,'metal');for(let k=-2;k<=2;k++)box('rail',xx+k*.18,fy-.30,zz-.51,.025,.48,.025,'metal');box('rail top',xx,fy-.05,zz-.51,.94,.045,.045,'metal')}}}
-building(0,10.17,10.4,10.3,3.5);building(-11.2,4.5,9.2,11,13);building(11.2,4.5,9.2,11.8,13);building(-12,18,12,10,10);building(13,18,11,12,10);
-for(let x of [-7.1,7.1]){cyl('tree trunk',x,1.5,-3,.34,3,.34,'wood');for(let i=0;i<6;i++)sph('tree crown',x+(rnd()-.5)*2,3.1+rnd()*1.5,-3+(rnd()-.5)*1.8,2.2,1.6,2.2,i%2?'leaf':'green')}
+for(let x of [-4.7,4.7])for(let z of [1.8,4.3,6.6]){
+ box('frame',x,1.96,z,.10,1.11,.85,'darkwood');box('print',x*.984,1.96,z,.055,.99,.74,'paper');box('print inset',x*.974,2.04,z,.016,.59,.56,z===4.3?'green':'roof');
+ for(let j=0;j<3;j++)box('print lettering',x*.972,1.71-j*.044,z,.018,.016,.36-j*.05,'shadow')
+}
+for(let x of [-3,0,3]){cyl('lamp stem',x,2.9,4.1,.04,.65,.04,'metal');profile('pendant opal shade',[[2.45,.21,.21],[2.49,.28,.28],[2.57,.21,.21],[2.65,.08,.08]],12,'lampglow',null,V(x,0,4.1));cyl('pendant brass cap',x,2.66,4.1,.12,.055,.12,'brass')}
+// Parisian facades: framed French windows, wrought-iron balconies, layered
+// cornices, zinc mansards and chimneys. The original play area is unchanged.
+function frenchWindow(x,y,z,w=.82,h=1.53,detail=true,balcony=true,facing=-1){
+ const Z=d=>z+facing*d;
+ box('window reveal',x,y,z,w+.19,h+.20,.074,'darkwood');
+ box('window stone surround',x,y,Z(.035),w+.16,h+.16,.12,'trim');
+ box('glass inset',x,y,Z(.118),w-.075,h-.055,.035,'window');
+ for(const dx of [-w*.47,0,w*.47])box('window mullion',x+dx,y,Z(.141),.044,h,.046,'cream');
+ for(const dy of [-h*.31,h*.04,h*.37])box('window transom',x,y+dy,Z(.141),w,.039,.043,'cream');
+ box('sill',x,y-h*.5-.055,Z(.14),w+.27,.105,.30,'trim');
+ box('window lintel',x,y+h*.5+.095,Z(.08),w+.27,.105,.16,'trim');
+ if(!balcony)return;
+ box('balcony slab',x,y-h*.43,Z(.30),w+.28,.085,.53,'trim');
+ const lo=y-h*.41,hi=lo+.55;
+ for(let k=0;k<6;k++){let xx=x-w*.53+k*w*.212;box('balcony iron upright',xx,(lo+hi)/2,Z(.55),.024,hi-lo,.027,'metal');
+  if(detail&&k<5){const xx2=xx+w*.106;rod('balcony iron diagonal',V(xx,lo+.10,Z(.55)),V(xx2,lo+.34,Z(.55)),.011,'metal');rod('balcony iron diagonal',V(xx2,lo+.34,Z(.55)),V(xx+w*.212,lo+.10,Z(.55)),.011,'metal')}
+ }
+ for(let sy of [lo+.07,hi])box('balcony iron rail',x,sy,Z(.55),w+.22,.036,.042,'metal')
+ if(detail&&Math.abs(Math.round(x*2+y*3))%5===0){
+  box('window flower box',x,lo+.075,Z(.48),w*.78,.14,.18,'darkwood');
+  for(let j=0;j<4;j++){const xx=x-w*.3+j*w*.2;sph('geranium leaves',xx,lo+.19,Z(.49),.22,.16,.20,'leafdark');sph('geranium flower',xx,lo+.27,Z(.49),.112,.102,.10,j%2?'pink':'carred')}
+ }
+}
+function mansard(x,z,w,h,d,detail){
+ // Four solid sloping roof surfaces and a low zinc ridge.
+ const x1=x-w*.51,x2=x+w*.51,z1=z-d*.51,z2=z+d*.51,X1=x-w*.39,X2=x+w*.39,Z1=z-d*.29,Z2=z+d*.29;
+ const ps=[x1,h,z1,x2,h,z1,x2,h,z2,x1,h,z2,X1,h+1.65,Z1,X2,h+1.65,Z1,X2,h+1.65,Z2,X1,h+1.65,Z2];
+ const ids=[0,1,4,1,5,4,1,2,5,2,6,5,2,3,6,3,7,6,3,0,7,0,4,7,4,5,7,5,6,7];
+ visualSurface('sloping slate roof',ps,ids,[0,0,w/2.4,0,w/2.4,d/2.4,0,d/2.4,0,1,w/2.4,1,w/2.4,2,0,2],'roof');
+ box('roof ridge',x,h+1.65,z,w*.79,.09,d*.59,'metal');
+ for(let xx=x-w*.33;xx<x+w*.35;xx+=detail?2.0:2.6){
+  box('roof dormer',xx,h+.69,z1+.33,.76,1.06,.60,'trim');box('dormer dark glass',xx,h+.68,z1+.017,.48,.75,.05,'glassblue');box('dormer sash',xx,h+.68,z1-.019,.043,.75,.044,'cream');box('dormer cap',xx,h+1.24,z1+.36,.86,.13,.75,'metal');
+ }
+ for(const xx of [x-w*.29,x+w*.32]){
+  box('chimney stack',xx,h+1.77,z+.25,.66,.92,.47,'brick');box('chimney coping',xx,h+2.27,z+.25,.76,.12,.56,'trim');
+  for(const dx of [-.19,.02,.23])cyl('terracotta vent',xx+dx,h+2.47,z+.25,.135,.34,.135,'brick')
+ }
+}
+function apartment(x,z,w,h,d,detail=true){
+ box('building',x,h/2,z,w,h,d,'stone');
+ box('building plinth',x,.48,z-d/2-.06,w,.96,.17,'trim');
+ box('cornice',x,h-.12,z,w+.24,.20,d+.24,'trim');box('cornice lower',x,h-.31,z,w+.12,.12,d+.14,'trim');
+ for(let fy=x===0?4.35:1.9;fy<h-.58;fy+=2.27){
+  box('course',x,fy-.91,z-d/2-.05,w,.12,.15,'trim');
+  for(let dx=-w/2+1.05;dx<w/2-.4;dx+=detail?1.74:2.02)frenchWindow(x+dx,fy,z-d/2-.09,.82,1.57,detail,fy>2.8);
+ }
+ for(let side of [-1,1])for(let yy=4.35;yy<h-.63;yy+=2.27)for(let zz=z-d/2+1.2;zz<z+d/2-.6;zz+=2.2){
+  const xx=x+side*w/2;
+  box('side window trim',xx+side*.04,yy,zz,.11,1.58,.91,'trim');box('side window glass',xx+side*.102,yy,zz,.025,1.43,.73,'window');
+  box('side window sash',xx+side*.125,yy,zz,.032,1.44,.039,'cream');box('side window crossbar',xx+side*.125,yy+.18,zz,.032,.038,.73,'cream');
+  box('side sill',xx+side*.11,yy-.82,zz,.25,.10,1.02,'trim')
+ }
+ mansard(x,z,w,h,d,detail)
+}
+// Real upper street frontage attached to the café: no ceiling or collisions
+// are inserted. The upper storeys provide a coherent Haussmann silhouette.
+box('upper facade wall',0,6.62,.19,10.08,6.54,.32,'stone');
+box('upper side wall',-4.93,6.62,3.82,.23,6.54,7.55,'stone');box('upper side wall',4.93,6.62,3.82,.23,6.54,7.55,'stone');
+for(let y of [3.45,5.75,8.04,9.90]){
+ box('facade stringcourse',0,y,-.05,10.25,.12,.22,'trim')
+}
+for(let y of [4.73,7.01,9.02])for(let x of [-3.92,-1.96,0,1.96,3.92])frenchWindow(x,y,-.02,.86,y===9.02?1.22:1.54,true,true);
+for(let side of [-1,1])for(let j=0;j<3;j++){
+ // side elevations visible when following the street.
+ const x=side*5.07,z=1.38+j*2.33;
+ for(let y of [4.73,7.01,9.02]){
+  box('side window stone',x,y,z,.12,1.64,1.02,'trim');
+  box('side window glass',x+side*.074,y,z,.045,1.43,.78,'window');
+  box('side window sash',x+side*.103,y,z,.035,1.44,.04,'cream');
+  box('side sill',x+side*.10,y-.80,z,.29,.10,1.13,'trim')
+ }
+}
+mansard(0,3.85,10.25,9.90,7.4,true);
+apartment(0,10.9,10.4,10.9,3.5,false);apartment(-11.2,4.5,9.2,11,13,true);apartment(11.2,4.5,9.2,11.8,13,true);apartment(-12,18,12,10,10,false);apartment(13,18,11,12,10,false);
+function parisTree(x,z,scale=1){
+ rod('tree trunk',V(x,0,z),V(x+.17*scale,2.9*scale,z-.11*scale),.14*scale,'wood');
+ for(let j=0;j<5;j++){let a=j*2.4;const tip=V(x+Math.sin(a)*.90*scale,(3.0+(j%3)*.22)*scale,z+Math.cos(a)*.90*scale);rod('branch',V(x,1.48*scale,z),tip,.055*scale,'wood')}
+ for(let i=0;i<23;i++){
+  let a=i*2.39996,r=.25+rnd()*1.3,y=2.95+(i%5)*.26+rnd()*.32;
+  const m=['leafdark','green','leaf','leafsun'][Math.floor(rnd()*4)];
+  const p=B.MeshBuilder.CreateIcoSphere('angular foliage',{radius:.5,subdivisions:1,flat:true},scene);
+  p.position.set(x+Math.cos(a)*r*scale,y*scale,z+Math.sin(a)*r*scale);p.scaling.set((.85+rnd()*.57)*scale,(.72+rnd()*.67)*scale,(.81+rnd()*.55)*scale);p.rotation.set(.19*Math.sin(a),a,.17*Math.cos(a));p.material=mats[m];p.isPickable=false;staticMeshes.push(p)
+ }
+}
+parisTree(-7.1,-3,1);parisTree(7.1,-3,.92);
+function streetLamp(x,z){
+ cyl('lamp stone foot',x,.16,z,.33,.28,.33,'metal');cyl('street lamp pole',x,1.55,z,.072,2.83,.072,'metal');
+ cyl('street lamp shoulder',x,2.95,z,.17,.14,.17,'metal');profile('street lantern',[[3.02,.13,.13],[3.11,.19,.19],[3.43,.15,.15],[3.49,.12,.12]],6,'lampglow',null,V(x,0,z));
+ for(let k=0;k<4;k++){let a=k*Math.PI/2+Math.PI/4;rod('lantern ironwork',V(x+Math.cos(a)*.126,3.05,z+Math.sin(a)*.126),V(x+Math.cos(a)*.14,3.46,z+Math.sin(a)*.14),.014,'metal')}
+ profile('lantern cap',[[3.47,.20,.20],[3.53,.18,.18],[3.65,.035,.035]],6,'metal',null,V(x,0,z));sph('lamp finial',x,3.67,z,.075,.09,.075,'metal')
+}
+streetLamp(-6.3,-4.85);streetLamp(6.3,-4.85);
 for(let x of [-6,-4,4,6]){cyl('bollard',x,.48,-5.8,.12,.90,.12,'metal');sph('cap',x,.97,-5.8,.16,.16,.16,'metal')}
-function chair(x,z,ang){let root=new B.TransformNode('chair',scene);root.position.set(x,.12,z);root.rotation.y=ang;for(let a of [-1,1])for(let b of [-1,1])cyl('leg',a*.22,.23,b*.20,.045,.46,.045,'oak',root);box('woven seat',0,.49,0,.52,.08,.5,'weave',root);box('back',0,.83,-.235,.51,.60,.055,'weave',root);for(let a of [-1,1])cyl('back rail',a*.26,.79,-.24,.055,.72,.055,'oak',root);chairs.push({root,x,z,ang,bump:0});return root}
-function prop(kind,x,z,y,id){let root=new B.TransformNode(id,scene);root.position.set(x,y,z);let item={id,kind,root,x,z,y,owner:null,vy:0,vx:0,vz:0,active:false,used:false,stamp:0};if(kind==='coffee'){cyl('saucer',0,.015,0,.26,.03,.26,'white',root);cyl('cup',0,.10,0,.16,.17,.16,'white',root);cyl('liquid',0,.19,0,.128,.012,.128,'coffee',root);box('handle',.105,.1,0,.08,.08,.045,'white',root)}else if(kind==='croissant'){for(let i=0;i<5;i++){let a=(i-2)*.45;sph('bread',Math.sin(a)*.13,.07,Math.cos(a)*.06,.13,.13,.14,'pastry',root)}}else if(kind==='paper'){box('paper',0,.018,0,.30,.035,.43,'paper',root);for(let j=0;j<5;j++)box('print',0,.038,-.15+j*.066,.23,.002,.012,'shadow',root)}else if(kind==='spoon'){box('handle',0,.015,0,.045,.022,.23,'metal',root);sph('spoon',0,.025,.13,.09,.025,.12,'brass',root)}else if(kind==='tray'){cyl('tray',0,.04,0,.62,.055,.62,'metal',root)}else{cyl('pot',0,.12,0,.26,.24,.26,'oak',root);for(let j=0;j<4;j++)sph('leaf',Math.sin(j*1.6)*.1,.30,Math.cos(j*1.6)*.1,.19,.23,.19,'green',root)}props.push(item);return item}
-function table(x,z,i){const root=new B.TransformNode('table',scene);root.position.set(x,0,z);tables.push({x,z,root});
-cyl('table top',0,.85,0,1.16,.09,1.16,'cream',root);cyl('brass edge',0,.81,0,1.19,.045,1.19,'brass',root);cyl('pedestal',0,.45,0,.09,.74,.09,'metal',root);cyl('base',0,.12,0,.52,.08,.52,'metal',root);chair(x-.92,z,Math.PI/2);chair(x+.92,z,-Math.PI/2);prop('coffee',x-.25,z+.12,.90,'coffee'+i);prop('croissant',x+.20,z+.09,.90,'bread'+i);prop('spoon',x,z-.29,.90,'spoon'+i);if(i%2===0)prop('paper',x+.1,z-.1,.91,'paper'+i)}
+function chair(x,z,ang){
+ const root=new B.TransformNode('chair',scene);root.position.set(x,.12,z);root.rotation.y=ang;
+ // Bent cane rails, curved back hoop, woven checkerwork and tied joints.
+ for(const side of [-1,1]){
+  rod('cane front leg',V(side*.235,.018,.235),V(side*.198,.49,.19),.025,'rattan',root);
+  tube('bent rear upright',[V(side*.236,.015,-.23),V(side*.205,.49,-.205),V(side*.24,.75,-.242),V(side*.22,.99,-.29)],.027,'rattan',root);
+  rod('side stretcher',V(side*.213,.21,-.215),V(side*.22,.24,.214),.017,'rattan',root);
+ }
+ rod('front stretcher',V(-.22,.23,.21),V(.22,.23,.21),.016,'rattan',root);
+ const seat=cyl('woven seat',0,.49,0,.52,.066,.50,'weave',root);
+ profile('rounded cane seat rail',[[.449,.253,.245],[.466,.272,.257],[.499,.267,.254]],16,'rattan',root);
+ // Elliptical back panel, bowed very slightly away from the sitter.
+ const pos=[0,.834,-.258],uv=[.5,.5],idx=[],rim=[];
+ for(let k=0;k<16;k++){const a=k*Math.PI*2/16,xx=.245*Math.cos(a),yy=.834+.297*Math.sin(a),zz=-.249-.038*Math.max(0,(yy-.65)/.48);pos.push(xx,yy,zz);uv.push(.5+xx/.49,.5+(yy-.834)/.594);rim.push(V(xx,yy,zz));idx.push(0,1+k,1+(k+1)%16)}
+ rim.push(rim[0].clone());visualSurface('woven oval back',pos,idx,uv,'weave',root);tube('rounded cane hoop',rim,.027,'rattan',root)
+ for(const side of [-1,1])for(const yy of [.19,.45,.51]){
+  cyl('rattan binding',side*.22,yy,.205,.06,.024,.06,'cream',root);
+  cyl('back binding',side*.22,yy,-.21,.06,.024,.06,'cream',root);
+ }
+ chairs.push({root,x,z,ang,bump:0});return root
+}
+function prop(kind,x,z,y,id){
+ const root=new B.TransformNode(id,scene);root.position.set(x,y,z);const item={id,kind,root,x,z,y,owner:null,vy:0,vx:0,vz:0,active:false,used:false,stamp:0};
+ if(kind==='coffee'){
+  profile('saucer',[[.001,.055,.055],[.012,.122,.122],[.031,.131,.131],[.045,.117,.117]],16,'white',root);
+  // Glazed porcelain, tapered cup, dark coffee below a narrow lip.
+  profile('porcelain cup',[[.035,.052,.052],[.055,.064,.064],[.15,.078,.078],[.175,.083,.083]],14,'white',root);
+  cyl('espresso surface',0,.177,0,.142,.009,.142,'coffee',root);const lip=[];
+  for(let i=0;i<=16;i++){let t=i*Math.PI*2/16;lip.push(V(.081*Math.cos(t),.18,.081*Math.sin(t)))}
+  tube('cup rim',lip,.005,'white',root);const h=[];
+  for(let i=0;i<=9;i++){let t=-Math.PI/2+i*Math.PI/9;h.push(V(.069+.055*Math.cos(t),.104+.052*Math.sin(t),0))}
+  tube('porcelain handle',h,.011,'white',root);
+ }else if(kind==='croissant'){
+  for(let i=0;i<9;i++){let a=(i-4)*.34,k=.68+.32*Math.cos(a),m=i%3===1?'pastrylight':'pastry';let p=sph('flaky croissant segment',Math.sin(a)*.125,.054*k,.036+Math.cos(a)*.058,.096*k,.119*k,.147*k,m,root);p.rotation.y=-a}
+ }else if(kind==='paper'){
+  box('folded newspaper',0,.018,0,.30,.032,.43,'paper',root);box('fold',0,.038,0,.004,.003,.42,'cream',root);
+  for(let col=0;col<3;col++)for(let i=0;i<9;i++)box('newsprint',-.098+col*.098,.037,-.15+i*.038,.075*(i%4===3?.72:1),.002,.007,i===0?'metal':'shadow',root);
+ }else if(kind==='spoon'){
+  box('spoon handle',0,.012,0,.022,.012,.215,'brass',root);sph('spoon bowl',0,.021,.124,.069,.023,.107,'brass',root)
+ }else if(kind==='tray'){
+  profile('metal serving tray',[[.01,.27,.27],[.025,.307,.307],[.055,.308,.308],[.062,.286,.286]],16,'metal',root);cyl('tray centre',0,.06,0,.557,.006,.557,'brass',root);
+ }else{
+  profile('terracotta planter',[[.004,.087,.087],[.04,.10,.10],[.21,.137,.137],[.24,.143,.143]],12,'brick',root);
+  cyl('soil',0,.235,0,.252,.014,.252,'shadow',root);
+  for(let j=0;j<7;j++){let a=j*2.4;const p=sph('foliage',Math.sin(a)*.085,.275+(j%3)*.05,Math.cos(a)*.085,.13,.14,.13,j%3?'leaf':'leafdark',root);p.rotation.y=a}
+ }
+ props.push(item);return item
+}
+function table(x,z,i){
+ const root=new B.TransformNode('table',scene);root.position.set(x,0,z);tables.push({x,z,root});
+ cyl('marble table top',0,.85,0,1.16,.09,1.16,'marble',root);
+ cyl('polished brass lip',0,.817,0,1.19,.047,1.19,'brass',root);
+ profile('cast iron pedestal',[[.095,.205,.205],[.125,.135,.135],[.19,.075,.075],[.38,.042,.042],[.69,.05,.05],[.765,.12,.12]],12,'metal',root);
+ for(let k=0;k<3;k++){const a=k*Math.PI*2/3;rod('iron tripod footing',V(0,.17,0),V(.245*Math.cos(a),.13,.245*Math.sin(a)),.034,'metal',root)}
+ chair(x-.92,z,Math.PI/2);chair(x+.92,z,-Math.PI/2);prop('coffee',x-.25,z+.12,.90,'coffee'+i);prop('croissant',x+.20,z+.09,.90,'bread'+i);prop('spoon',x,z-.29,.90,'spoon'+i);if(i%2===0)prop('paper',x+.1,z-.1,.91,'paper'+i)
+}
 [[-2.9,2.0],[2.9,2.2],[-2.9,5.1],[-2.9,-2.75],[2.9,-2.75]].forEach((a,i)=>table(...a,i));prop('tray',2.5,6.05,1.43,'tray');prop('plant',-4.3,6.8,.14,'plant');prop('plant',4.48,-2,.14,'plant2');
-for(let x of [-4.1,4.1]){box('planter',x,.28,-4.25,.72,.48,.44,'wood');for(let i=0;i<5;i++)sph('flowers',x-.26+i*.13,.63,-4.25,.27,.31,.3,i%2?'pink':'green')}
+for(let x of [-4.1,4.1]){
+ box('planter',x,.28,-4.25,.72,.48,.44,'darkwood');box('planter rim',x,.51,-4.25,.76,.07,.48,'oak');
+ for(let i=0;i<13;i++){let xx=x-.29+(i%5)*.145,zz=-4.38+Math.floor(i/5)*.13;const p=sph('planter foliage',xx,.55+rnd()*.19,zz,.24,.17,.23,i%3?'leaf':'leafdark');p.rotation.y=i; if(i%3===1)sph('flower cluster',xx,.70+rnd()*.07,zz,.13,.12,.14,'pink')}
+}
 // One static draw per material; no shadow map or dynamic lighting effects.
 // Scenery facing the terrace, baked into the existing static batches.
 box('other pavement',0,.01,-12,44,.14,3,'paving')
 for(let i=-3;i<=3;i++){
- const x=i*6
- box('apartments',x,5.7,-15,6,11.4,3,i%2?'stone':'trim')
- box('mansard',x,11.8,-15,6,1.2,3,'roof')
- box('shop',x,1.48,-13.45,5.6,2.82,.14,i%2?'green':'wood')
- box('blind',x,2.68,-13,5.8,.18,1,i%2?'cream':'red',null,V(.2,0,0))
+ const x=i*6,h=9.8+(i%3)*.43;
+ box('apartments',x,h/2,-15,6,h,3,'stone');
+ box('shop base',x,1.43,-13.43,5.65,2.75,.19,i%2?'green':'darkwood');
  for(let j=-1;j<=1;j++){
-  const xx=x+j*1.78
-  box('glass',xx,1.35,-13.34,1.54,2.04,.08,'window')
-  for(let y of [4.1,6.95,9.8]){
-   box('sash',xx,y,-13.42,1.18,1.95,.12,'cream')
-   box('glass',xx,y,-13.33,.96,1.72,.08,'window')
-   box('frame bar',xx,y,-13.25,.05,1.72,.05,'cream')
-   box('ledge',xx,y-1,-13.2,1.37,.12,.55,'trim')
-   box('ironwork',xx,y-.48,-12.94,1.28,.05,.05,'metal')
-   for(let k=-3;k<=3;k++)box('ironwork',xx+k*.2,y-.73,-12.94,.035,.51,.035,'metal')
+  const xx=x+j*1.78;
+  box('shop window frame',xx,1.42,-13.30,1.55,2.22,.12,'oak');box('shop window glass',xx,1.42,-13.21,1.36,1.99,.06,'window');box('shop window bar',xx,1.42,-13.16,.045,2.02,.035,'cream');
+  box('shop low panels',xx,.42,-13.14,1.39,.57,.07,'darkwood');
+  for(let yy of [4.2,6.5,8.65])if(yy<h-.45)frenchWindow(xx,yy,-13.47,.78,1.42,false,true,1);
+ }
+ box('shop cornice',x,2.91,-13.31,5.72,.14,.36,'trim');box('shop fabric',x,2.75,-12.98,5.78,.08,1.05,i%2?'red':'green',null,V(.25,0,0));
+ mansard(x,-15,6,h,3,false);
+ if(i%2)parisTree(x,-11.17,.82)
+}
+// A quiet, recognisable city street beyond the existing collision boundary.
+// Cars remain scenery, not new interactive objects or simulated NPCs.
+function parkedCar(x,z,paint){
+ const root=new B.TransformNode('parked car',scene);root.position.set(x,.05,z);
+ profile('compact hatchback body',[[.23,.72,1.85],[.35,.83,1.99],[.66,.83,1.91],[.85,.77,1.71]],12,paint,root);
+ profile('car cabin',[[.82,.72,1.39,-.15],[1.13,.68,.99,-.21],[1.29,.61,.86,-.23]],8,'glassblue',root);
+ box('painted roof',0,1.31,-.23,1.24,.12,1.80,paint,root);
+ box('front bumper',0,.36,1.92,1.53,.17,.18,'metal',root);box('rear bumper',0,.36,-1.92,1.53,.17,.18,'metal',root);
+ for(let side of [-1,1]){
+  box('headlamp',side*.49,.63,1.88,.32,.15,.06,'white',root);box('taillamp',side*.49,.64,-1.91,.29,.16,.06,'carred',root);
+  box('car side mirror',side*.81,.99,.57,.19,.09,.14,paint,root);
+  for(const z of [-1.25,1.25]){cyl('rubber wheel',side*.77,.31,z,.61,.17,.61,'metal',root,V(0,0,Math.PI/2));cyl('wheel hub',side*.87,.31,z,.32,.036,.32,'trim',root,V(0,0,Math.PI/2))}
+  box('window pillar',side*.665,1.045,-.12,.055,.49,.055,paint,root);
+ }
+ root.rotation.y=Math.PI/2;for(const mesh of root.getChildMeshes()){mesh.setParent(null);staticMeshes.push(mesh)}root.dispose()
+}
+parkedCar(-8.3,-8.5,'carred');parkedCar(8.7,-8.4,'cargray');
+// A distant iron silhouette along the street axis is a landmark, not part
+// of the accessible physics map. Low-polygon open lattice, daylight only.
+function tower(x,z){
+ const tiers=[[0,4.7],[5.5,3.55],[9.2,2.52],[13.3,1.60],[18.0,.91],[23,.47],[26.3,.33]];
+ const point=(tier,sx,sz)=>V(x+sx*tier[1],tier[0],z+sz*tier[1]);
+ for(let i=0;i<tiers.length-1;i++){
+  const lo=tiers[i],hi=tiers[i+1],r=i<2?.165:.095;
+  for(let sx of [-1,1])for(let sz of [-1,1])rod('iron tower leg',point(lo,sx,sz),point(hi,sx,sz),r,'darkwood');
+  for(const dir of [0,1])for(const side of [-1,1]){
+   const p=(t,k)=>dir?point(t,side,k):point(t,k,side);
+   rod('tower crossbar',p(lo,-1),p(lo,1),r*.8,'darkwood');
+   if(i>0){rod('tower diagonal',p(lo,-1),p(hi,1),r*.6,'darkwood');rod('tower diagonal',p(lo,1),p(hi,-1),r*.6,'darkwood')}
+   else {
+    const arch=[];for(let k=0;k<=12;k++){let t=k*Math.PI/12,yy=.6+4.37*Math.sin(t),spread=4.18*Math.cos(t),edge=4.25-yy*.13;arch.push(dir?V(x+side*edge,yy,z+spread):V(x+spread,yy,z+side*edge))}for(let k=1;k<arch.length;k++)rod('tower curved iron arch',arch[k-1],arch[k],r*.85,'darkwood')
+   }
   }
  }
- if(i%2){cyl('tree',x,1.72,-11.25,.25,3.44,.25,'wood');for(let k=0;k<8;k++)sph('leaves',x+Math.sin(k)*1.05,3.7+Math.sin(k*3)*.86,-11.25+Math.cos(k),2.3,2.15,2.25,k%2?'green':'leaf')}
+ for(const [y,w,h] of [[5.5,8,.34],[9.2,5.5,.30],[23,1.45,.42]]){box('tower iron deck',x,y,z,w,h,w,'darkwood');box('tower observation rim',x,y+h/2,z,w+.25,.07,w+.25,'metal')}
+ cyl('tower spire',x,27.45,z,.115,2.4,.115,'metal');sph('spire finial',x,28.65,z,.17,.18,.17,'metal');
 }
-
+box('street extension',41,-.11,-8,39,.18,12,'road');box('distant pavement north',40,.01,-1.92,37,.12,2.1,'paving');box('distant pavement south',40,.01,-14.1,37,.12,2.0,'paving');
+for(let side of [-1,1])for(let i=0;i<4;i++){
+ const xx=24+i*6,zz=-7.8+side*7.6,h=8.1+(i%3)*1.1;
+ box('distant limestone block',xx,h/2,zz,6,h,4.2,i%2?'stone':'trim');box('distant slate roof',xx,h+.45,zz,6.12,.72,4.32,'roof');
+ for(let y=2;y<h-.5;y+=2.12)for(let dx of [-1.8,0,1.8]){
+  const inward=-side;box('distant window reveal',xx+dx,y,zz+inward*2.12,.79,1.41,.09,'trim');box('distant window',xx+dx,y,zz+inward*2.19,.64,1.28,.055,'window');box('distant casement',xx+dx,y,zz+inward*2.225,.04,1.26,.04,'cream')
+ }
+}
+for(let j=0;j<7;j++){
+ const xx=56+(j%2)*1.1,zz=-15.1+j*2.5,h=3.0+(j%3)*.8;
+ box('distant city behind tower',xx,h/2,zz,3.4,h,2.6,'trim');box('distant roof behind tower',xx,h+.3,zz,3.55,.55,2.7,'roof');
+ for(let y=1.2;y<h-.5;y+=1.5)for(const dz of [-.65,.65])box('far city window',xx-1.75,y,zz+dz,.055,.74,.40,'window');
+}
+tower(48,-7.7);
 // Only the architectural walls and their structural framing may fade.
 const frontNames=new Set(['front pilaster','front lintel','facade base','window stile','column','trim','parapet','pane rail']);
 const screens=new Map()
 function partition(m){
  const n=m.name,p=m.position
- if(frontNames.has(n)&&Math.abs(p.z)<.25)return 'front'
+ if(frontNames.has(n)&&Math.abs(p.z)<.25||n==='upper facade wall')return 'front'
  if(n==='rear wall'||n==='wainscot')return 'rear'
- if(['left wall','left wood','right wall','right wood'].includes(n))return p.x<0?'left':'right'
+ if(['left wall','left wood','right wall','right wood','upper side wall'].includes(n))return p.x<0?'left':'right'
  // Nearby building masses represent continuous exterior masonry walls.
  if(n==='building'&&p.z<=12)return Math.abs(p.x)<6?'back block':p.x<0?'west block':'east block'
  return null
@@ -132,25 +496,178 @@ function fadeScreens(aim,dt){
   for(const m of g.meshes)m.visibility=g.alpha
  }
 }
-const groups=new Map();for(let a of staticMeshes){let k=a.material;if(!groups.has(k))groups.set(k,[]);groups.get(k).push(a)}for(let [m,arr] of groups){let merged=B.Mesh.MergeMeshes(arr,true,true,undefined,false,false);if(merged){merged.material=m;merged.isPickable=false;merged.freezeWorldMatrix()}}
-const cloth=['#203546','#78614b','#5f6555','#46505a','#b6a28b','#874f40','#33393b','#9f845e','#d0c1a4'];const skin=['#bd916d','#d3a37a','#a67554','#e0b899'];for(let i=0;i<cloth.length;i++)mat('coat'+i,cloth[i]);for(let i=0;i<skin.length;i++)mat('skin'+i,skin[i]);mat('vertex','#ffffff');
-const shade=new B.StandardMaterial('soft shade',scene);shade.disableLighting=true;shade.emissiveColor=color('#28170e');shade.alpha=.32
-function shadow(x,z,w,d,parent){let y=z<.2?.076:.137;let o=cyl('shade',x,parent?.005:y,z,w,.004,d,shade,parent,null,false);return o}
-for(const f of [...tables,...chairs])f.shade=shadow(f.x,f.z,f.root.name==='table'?1.28:.7,f.root.name==='table'?1.07:.61)
-for(let p of [...props,...tables])combine(p.root)
+const groups=new Map();for(let a of staticMeshes){
+ // Preserve very wide ground objects as local batches, and cull far city
+ // structures as independent material batches when the camera faces away.
+ const px=a.position.x,pz=a.position.z;
+ const region=px>21?'distant':pz<-9?'opposite':px<-8?'west':px>8?'east':'café';
+ const key=region+':'+a.material.name;
+ if(!groups.has(key))groups.set(key,[]);groups.get(key).push(a)
+}
+for(const [key,arr] of groups){
+ const m=arr[0].material,merged=arr.length===1?arr[0]:B.Mesh.MergeMeshes(arr,true,true,undefined,false,false);
+ if(merged){merged.name='static '+key;merged.material=m;merged.isPickable=false;merged.freezeWorldMatrix()}
+}
+// Tailored civilian silhouettes and a traditional bistro waiter. The physics
+// skeleton, limb pivots and all collision dimensions are intentionally kept.
+const cloth=['#384957','#25374d','#34465a','#5b554a','#ac9c80','#75473c','#3c4140','#655b4b','#b3ab94'];
+const skin=['#bc9876','#d1ad87','#986d4f','#e1bc98'];
+for(let i=0;i<cloth.length;i++)mat('coat'+i,cloth[i]);
+for(let i=0;i<skin.length;i++)mat('skin'+i,skin[i]);
+mat('vertex','#ffffff');mats.vertex.unfreeze();mats.vertex.backFaceCulling=false;mats.vertex.emissiveColor=new B.Color3(.022,.018,.013);mats.vertex.freeze()
+mat('pants','#676965');mat('pantsdark','#34383a');mat('hair','#312722');mat('hairlight','#44352c');mat('shoe','#302e2a');mat('sole','#b5ac96');mat('shirt','#e6e0d1');mat('vest','#282b2a');mat('lip','#855642');mat('eye','#d4c6b3');mat('iris','#302923');mat('tote','#cdb783');mat('apron','#e4ddca');mat('crease','#514d44');
+const shade=new B.StandardMaterial('soft shade',scene);shade.disableLighting=true;shade.emissiveColor=color('#342115');shade.alpha=.29
+const soft=texture('soft contact shadow',c=>{
+ c.clearRect(0,0,256,256);
+ for(let y=0;y<256;y+=4)for(let x=0;x<256;x+=4){
+  const r=Math.hypot((x+2-128)/128,(y+2-128)/128),a=Math.max(0,1-r);
+  if(a>0){c.fillStyle='rgba(255,255,255,'+(a*a*.91)+')';c.fillRect(x,y,4,4)}
+ }
+});
+soft.hasAlpha=true;shade.diffuseTexture=soft;shade.useAlphaFromDiffuseTexture=true;shade.backFaceCulling=false;
+function shadow(x,z,w,d,parent){
+ const y=z<.2?.076:.137,o=B.MeshBuilder.CreateGround('shade',{width:w,height:d},scene);
+ o.position.set(x,parent?.005:y,z);o.material=shade;o.parent=parent||null;o.isPickable=false;return o
+}
+// A single low-cost baked shade layer per floor, plus existing per-person
+// contact shadows. Shadows are purely visual and never collision bodies.
+function bakedFloorShadow(name,x,z,w,d,y,interior){
+ const map=texture(name,c=>{
+  c.clearRect(0,0,256,256);
+  for(let py=0;py<256;py+=4)for(let px=0;px<256;px+=4){
+   const X=x+((px+2)/256-.5)*w,Z=z+(.5-(py+2)/256)*d;
+   let a=0;
+   if(interior){
+    const edge=Math.max(0,1-Math.min(5-Math.abs(X),7.48-Z)/.85);
+    const bar=Math.exp(-((X-2.7)*(X-2.7)/2.9+(Z-5.84)*(Z-5.84)/.58));
+    a=.055+edge*.15+bar*.18
+   }else{
+    const awning=Math.max(0,1-Math.abs(Z+.66)/2.00)*Math.max(0,1-Math.max(0,Math.abs(X)-4.7)/.55);
+    const tree=Math.exp(-((X+4.9)*(X+4.9)/2.0+(Z+2.3)*(Z+2.3)/1.3));
+    a=awning*.44+tree*.24
+   }
+   if(a>.004){c.fillStyle='rgba(255,255,255,'+Math.min(.45,a)+')';c.fillRect(px,py,4,4)}
+  }
+ });map.hasAlpha=true;
+ const m=new B.StandardMaterial(name,scene);m.disableLighting=true;m.emissiveColor=color('#3f2a1d');m.diffuseTexture=map;m.useAlphaFromDiffuseTexture=true;m.zOffset=-1;m.freeze();
+ const plane=B.MeshBuilder.CreateGround(name,{width:w,height:d},scene);plane.position.set(x,y,z);plane.material=m;plane.isPickable=false;plane.freezeWorldMatrix();
+}
+bakedFloorShadow('awning and tree shade',0,-2.72,10.7,5.8,.074,false);
+bakedFloorShadow('warm interior contact shade',0,3.87,9.99,7.2,.135,true);
+for(const f of [...tables,...chairs])f.shade=shadow(f.x,f.z,f.root.name==='table'?1.37:.75,f.root.name==='table'?1.18:.70);
+for(let p of props)combine(p.root)
+for(let t of tables){const top=t.root.getChildMeshes().find(m=>m.material===mats.marble);if(top)top.setParent(null);combine(t.root);if(top)top.setParent(t.root)}
 for(let c of chairs){let woven=c.root.getChildMeshes().filter(o=>o.material===mats.weave);for(let a of woven)a.setParent(null);combine(c.root);for(let a of woven)a.setParent(c.root)}
-mat('pants','#4e4d48');mat('hair','#33251c');mat('shoe','#302a24');
-function combine(node){let list=node.getChildMeshes(true);if(list.length<2)return;for(let a of list){let col=a.material.diffuseColor,n=a.getTotalVertices(),colors=new Float32Array(n*4);for(let i=0;i<n;i++){colors[i*4]=col.r;colors[i*4+1]=col.g;colors[i*4+2]=col.b;colors[i*4+3]=1}a.setVerticesData(B.VertexBuffer.ColorKind,colors);a.computeWorldMatrix(true)}let combined=B.Mesh.MergeMeshes(list,true,true,undefined,false,false);if(combined){combined.material=mats.vertex;combined.isPickable=false;combined.setParent(node)}}
-function actor(id,style,x,z,waiter=false){let a={id,style,x,z,jx:0,jz:0,inX:0,inZ:0,lastShock:-1,noSit:0,stagger:0,yaw:0,vx:0,vz:0,walk:0,pose:'stand',hold:null,waiter,tx:x,tz:z,tYaw:0};let root=new B.TransformNode('person',scene);a.root=root;let body=new B.TransformNode('body',scene);body.parent=root;a.body=body;a.shade=shadow(0,0,.71,.42,root);let coat=waiter?'metal':'coat'+(style%cloth.length),sk='skin'+(style%skin.length);cyl('torso',0,1.17,0,.43,.58,.28,coat,body);box('shirt',0,1.24,.137,.125,.45,.028,'white',body);sph('neck',0,1.51,0,.13,.14,.13,sk,body);sph('head',0,1.68,0,.27,.34,.27,sk,body);sph('hair',0,1.79,.022,.29,.16,.28,'hair',body);for(let i of [-1,1]){box('eye',i*.055,1.70,.13,.033,.024,.015,'hair',body)}sph('nose',0,1.65,.14,.055,.065,.065,sk,body);for(let i of [-1,1]){sph('ear',i*.134,1.66,0,.048,.077,.046,sk,body);box('brow',i*.055,1.728,.128,.059,.012,.022,'hair',body)}
-sph('hair back',0,1.715,-.08,.285,.225,.164,'hair',body)
-for(let i of [-1,1])sph('shoulder',i*.187,1.386,0,.233,.18,.25,coat,body);for(let j=0;j<8;j++)sph('locks',.099*Math.sin(j*.785),1.789+.02*Math.sin(j*3),.105*Math.cos(j*.785),.126,.105,.115,'hair',body)
-if(style%3===1&&!waiter){box('strap',.173,1.22,-.101,.035,.59,.052,'cream',body);box('tote',.216,.94,-.126,.146,.345,.234,'cream',body)}
-if(waiter)box('apron',0,.79,.14,.34,.57,.04,'white',body);
-a.head=new B.TransformNode('neck',scene);a.head.parent=body;a.head.position.y=1.53
-for(const m of body.getChildMeshes(true))if(m.position.y>1.54){m.parent=a.head;m.position.y-=1.53}
-a.fore=[];a.arms=[];a.legs=[];a.shins=[];for(let i of [-1,1]){let arm=new B.TransformNode('arm',scene);arm.parent=body;arm.position.set(i*.235,1.39,0);cyl('sleeve',0,-.18,0,.145,.36,.15,coat,arm);cyl('forearm',0,-.42,0,.105,.20,.12,sk,arm);sph('hand',0,-.55,0,.12,.13,.11,sk,arm);const fore=new B.TransformNode('elbow',scene);fore.parent=arm;fore.position.y=-.35
-for(const m of arm.getChildMeshes(true))if(m.position.y<-.35){m.parent=fore;m.position.y+=.35}
-a.fore.push(fore);a.arms.push(arm);let leg=new B.TransformNode('leg',scene);leg.parent=body;leg.position.set(i*.104,.88,0);cyl('trouser',0,-.19,0,.18,.41,.19,'pants',leg);let shin=new B.TransformNode('shin',scene);shin.parent=leg;shin.position.y=-.37;a.shins.push(shin);cyl('calf',0,-.165,0,.16,.35,.17,'pants',shin);box('shoe',0,-.42,.045,.17,.13,.29,'shoe',shin);a.legs.push(leg)}a.parts=[a.head,...a.arms,...a.fore,...a.legs,...a.shins];for(let n of [body,...a.parts])combine(n);root.position.set(x,.12,z);return a}
+function combine(node){
+ const list=node.getChildMeshes(true);if(!list.length)return;
+ for(let a of list){
+  const col=a.material.diffuseColor,n=a.getTotalVertices(),colors=new Float32Array(n*4),norm=a.getVerticesData(B.VertexBuffer.NormalKind),pos=a.getVerticesData(B.VertexBuffer.PositionKind);
+  // Restrained baked variation models fabric folds and creases without adding
+  // another shader, texture sample or draw call to each moving bone.
+  const fabric=/^(coat|pants|shirt|vest|apron|tote)/.test(a.material.name);
+  for(let i=0;i<n;i++){
+   const normal=norm?.[3*i+1]||0,y=pos?.[3*i+1]||0,x=pos?.[3*i]||0;
+   const variation=fabric?.95+.07*normal+.022*Math.sin(x*23+y*19):.99+.035*normal;
+   colors.set([Math.min(1,col.r*variation),Math.min(1,col.g*variation),Math.min(1,col.b*variation),1],i*4)
+  }
+  a.setVerticesData(B.VertexBuffer.ColorKind,colors);a.computeWorldMatrix(true)
+ }
+ if(list.length===1){list[0].material=mats.vertex;return}
+ const combined=B.Mesh.MergeMeshes(list,true,true,undefined,false,false);
+ if(combined){combined.material=mats.vertex;combined.isPickable=false;combined.setParent(node)}
+}
+function actor(id,style,x,z,waiter=false){
+ const a={id,style,x,z,jx:0,jz:0,inX:0,inZ:0,lastShock:-1,noSit:0,stagger:0,yaw:0,vx:0,vz:0,walk:0,pose:'stand',hold:null,waiter,tx:x,tz:z,tYaw:0};
+ const root=new B.TransformNode('person',scene);a.root=root;const body=new B.TransformNode('body',scene);body.parent=root;a.body=body;a.shade=shadow(0,0,.77,.62,root);
+ const coat=waiter?'vest':'coat'+(style%cloth.length),sk='skin'+(style%skin.length),trousers=waiter?'pantsdark':'pants';
+ const lean=style%3===0?.95:1;
+ // Tailored torso: hips, waist, rib cage, shoulder slope. Subtle side seams.
+ profile('hips',[[.79,.133,.104],[.87,.166,.112],[.99,.156,.109]],12,trousers,body)
+ profile('tailored jacket',[[.81,.176*lean,.122],[.88,.190*lean,.127],[1.02,.163*lean,.125],[1.21,.193*lean,.139],[1.37,.213*lean,.127],[1.445,.178*lean,.101],[1.486,.103,.078]],14,coat,body)
+ profile('neck',[[1.433,.061,.057],[1.49,.064,.058],[1.566,.061,.056]],10,sk,body,V(0,0,.005))
+ // Inner shirt is shaped against the jacket surface, not a floating square.
+ if(waiter){
+  patch('waiter white shirt',[[-.088,1.43,.143],[.088,1.43,.143],[.062,1.29,.153],[0,1.19,.155],[-.062,1.29,.153]],'shirt',body)
+  patch('left collar',[[-.066,1.47,.087],[-.01,1.413,.124],[-.074,1.38,.136],[-.101,1.44,.105]],'white',body);
+  patch('right collar',[[.066,1.47,.087],[.01,1.413,.124],[.074,1.38,.136],[.101,1.44,.105]],'white',body);
+  patch('bow tie left',[[-.067,1.415,.159],[-.058,1.371,.161],[0,1.391,.167]],'metal',body);patch('bow tie right',[[.067,1.415,.159],[.058,1.371,.161],[0,1.391,.167]],'metal',body);box('bow knot',0,1.392,.168,.026,.029,.012,'metal',body)
+  // Front apron has a draped, flared silhouette and visible waist band.
+  patch('linen apron',[[-.166,.91,.132],[.166,.91,.132],[.196,.41,.158],[.065,.37,.177],[-.084,.39,.165],[-.189,.42,.158]],'apron',body);
+  patch('apron fold',[[-.113,.89,.139],[-.08,.45,.163],[-.056,.40,.169],[-.061,.89,.139]],'shirt',body);
+  box('apron waistband',0,.918,.135,.345,.044,.022,'white',body);
+ }else{
+  patch('linen shirt front',[[-.061,1.435,.152],[.061,1.435,.152],[.094,1.25,.158],[.084,.88,.15],[-.084,.88,.15],[-.094,1.25,.158]],'shirt',body)
+  patch('left jacket lapel',[[-.145,1.415,.114],[-.070,1.463,.143],[-.040,1.345,.172],[-.111,1.376,.153]],coat,body);
+  patch('right jacket lapel',[[.145,1.415,.114],[.070,1.463,.143],[.040,1.345,.172],[.111,1.376,.153]],coat,body);
+  for(const side of [-1,1]){
+   rod('jacket opening seam',V(side*.084,1.27,.142),V(side*.078,.86,.129),.006,coat,body);
+   patch('welt pocket',[[side*.096,1.01,.125],[side*.161,1.026,.098],[side*.161,1.005,.098],[side*.096,.989,.125]],'crease',body)
+  }
+  for(const y of [1.15,1.045,.95])sph('jacket button',-.079,y,.144,.013,.013,.009,'metal',body)
+  if(style%3===1){
+   rod('canvas tote strap front',V(.175,1.424,.097),V(.225,.91,.143),.015,'tote',body);
+   rod('canvas tote strap back',V(.175,1.424,-.097),V(.225,.91,-.089),.015,'tote',body);
+   profile('canvas shoulder tote',[[.65,.071,.126,.012,.235],[.68,.081,.147,.012,.235],[.91,.082,.128,.012,.235],[.965,.053,.111,.012,.235]],10,'tote',body);
+   patch('tote folded side',[[.315,.91,-.031],[.315,.69,-.047],[.315,.69,.057],[.315,.91,.061]],'cream',body)
+  }
+ }
+ a.head=new B.TransformNode('neck',scene);a.head.parent=body;a.head.position.y=1.53;a.head.scaling.set(.95,.90,.95);
+ // Face geometry has a jaw, chin, cheeks, brow ridge and cranial taper.
+ const jaw=style%3===0?.097:.106;
+ profile('anatomical head',[[.007,.050,.059,.011],[.037,.076,.081,.017],[.095,jaw,.101,.006],[.155,.116,.109,.001],[.219,.116,.105,-.002],[.277,.091,.090,-.009],[.301,.044,.063,-.009]],16,sk,a.head)
+ for(const side of [-1,1]){
+  sph('ear',side*.113,.135,-.001,.038,.075,.041,sk,a.head);
+  sph('ear hollow',side*.127,.136,.007,.012,.039,.021,'lip',a.head);
+  sph('eye socket',side*.048,.174,.111,.038,.017,.015,'eye',a.head);
+  sph('iris',side*.048,.174,.121,.014,.014,.006,'iris',a.head);
+  rod('upper eyelid',V(side*.030,.183,.119),V(side*.064,.182,.112),.0026,'hair',a.head);
+  rod('eyebrow',V(side*.027,.198,.113),V(side*.073,.196,.103),.0045,'hair',a.head)
+ }
+ // A small modelled nasal bridge and soft nostril planes, understated mouth.
+ visualSurface('nose bridge',[-.017,.204,.106,.017,.204,.106,-.020,.135,.12,.020,.135,.12,0,.153,.155,0,.130,.139], [0,4,1,0,2,4,1,4,3,2,5,4,4,5,3],null,sk,a.head);
+ sph('nose tip',0,.137,.144,.036,.024,.026,sk,a.head);
+ for(const side of [-1,1])sph('nostril',side*.013,.125,.136,.010,.006,.010,'lip',a.head);
+ rod('mouth',V(-.027,.086,.111),V(.028,.086,.111),.0035,'lip',a.head);
+ sph('lower lip',0,.079,.111,.043,.010,.007,sk,a.head);
+ // Distinct hair masses, closely fitted to the cranium, not floating spheres.
+ const short=waiter||style%3===0;
+ profile('sculpted hair cap',[[.153,.117,.105,-.022],[.196,.123,.119,-.012],[.244,.127,.115,-.008],[.29,.112,.103,-.008],[.311,.071,.070,-.007]],14,'hair',a.head)
+ for(const side of [-1,1]){
+  patch('temple hair',[[side*.116,.211,.039],[side*.111,.17,.039],[side*.094,.169,.087],[side*.089,.225,.088]],'hair',a.head);
+  sph('sideburn',side*.11,.151,.035,.021,.057,.026,'hair',a.head)
+ }
+ if(!short){
+  for(let j=0;j<9;j++){const a0=j*2.39996,rr=.065+(j%3)*.013;const tuft=sph('curled hair volume',Math.sin(a0)*rr,.279+(j%4)*.009,Math.cos(a0)*rr-.009,.071,.063+(j%3)*.009,.068,j%4?'hair':'hairlight',a.head);tuft.rotation.y=a0;tuft.convertToFlatShadedMesh()}
+ }else {const h=sph('combed forelock',-.025,.274,.061,.194,.053,.092,'hairlight',a.head);h.rotation.z=-.14}
+ a.fore=[];a.arms=[];a.legs=[];a.shins=[];
+ for(let side of [-1,1]){
+  const arm=new B.TransformNode('arm',scene);arm.parent=body;arm.position.set(side*.235,1.39,0);
+  if(waiter){
+   profile('rolled shirt sleeve',[[-.245,.068,.064],[-.19,.078,.07],[-.06,.079,.073],[.006,.073,.067],[.044,.036,.037]],10,'shirt',arm);
+   profile('upper bare arm',[[-.36,.052,.055],[-.245,.063,.06],[-.20,.066,.064]],10,sk,arm);
+   profile('rolled sleeve edge',[[-.249,.070,.067],[-.222,.071,.069]],10,'white',arm)
+  }else {
+   profile('tailored sleeve',[[-.36,.063,.064],[-.22,.073,.071],[-.07,.079,.075],[.015,.075,.07],[.052,.036,.038]],10,coat,arm);
+   rod('outer sleeve seam',V(side*.073,-.27,.018),V(side*.081,-.075,.016),.004,coat,arm)
+  }
+  const fore=new B.TransformNode('elbow',scene);fore.parent=arm;fore.position.y=-.35;a.fore.push(fore);a.arms.push(arm);
+  profile('forearm',[[-.187,.043,.046],[-.125,.051,.052],[-.018,.058,.057],[.023,.052,.054]],10,waiter?sk:coat,fore);
+  if(!waiter)profile('shirt cuff',[[-.186,.048,.048],[-.164,.050,.05]],10,'shirt',fore)
+  profile('hand and palm',[[-.267,.036,.019,.012],[-.237,.045,.025,.01],[-.195,.035,.032],[-.177,.031,.031]],9,sk,fore);
+  for(let i=0;i<4;i++){let xx=-.028+i*.018;sph('fingers',xx,-.263,.011,.017,.043-(i===0||i===3?.008:0),.022,sk,fore)}
+  sph('thumb',side*.036,-.213,.026,.023,.051,.028,sk,fore);
+  const leg=new B.TransformNode('leg',scene);leg.parent=body;leg.position.set(side*.104,.88,0);
+  profile('trouser thigh',[[-.379,.073,.079],[-.318,.078,.080,-.002],[-.28,.085,.087,.007],[-.20,.089,.093],[-.09,.103,.104],[.025,.098,.10]],10,trousers,leg)
+  const shin=new B.TransformNode('shin',scene);shin.parent=leg;shin.position.y=-.37;a.shins.push(shin);a.legs.push(leg);
+  sph('soft cloth knee',0,-.012,0,.148,.14,.151,trousers,shin);profile('trouser calf',[[-.356,.071,.073],[-.318,.076,.076,.005],[-.28,.074,.078,-.006],[-.215,.080,.085,.004],[-.105,.085,.091],[.023,.077,.083]],10,trousers,shin)
+  // Long toe, sculpted upper and slender sole, consistent with the old foot pivot.
+  profile('leather shoe',[[-.473,.075,.134,.042],[-.442,.080,.141,.049],[-.401,.076,.129,.043],[-.36,.063,.076,.013]],12,'shoe',shin);
+  profile('shoe sole',[[-.482,.075,.134,.042],[-.463,.078,.138,.046]],12,waiter?'metal':'sole',shin)
+ }
+ a.parts=[a.head,...a.arms,...a.fore,...a.legs,...a.shins];
+ for(const n of [body,...a.parts])combine(n);
+ root.position.set(x,.12,z);return a
+}
 const spawn=[[-.9,-4.2],[.9,-4.1],[-.9,1.0],[.9,1.0]];
 const local=actor('local',1,...spawn[0]);local.root.setEnabled(false);
 const spots=[[-3.82,2],[.45,4.94]]
@@ -915,7 +1432,7 @@ function locate(f){
 
 function pass(x,z){if(x< -4.75||x>4.75||z< -5.3||z>7.03)return false;return !colliders.some(c=>Math.abs(x-c.x)<c.w/2+.21&&Math.abs(z-c.z)<c.d/2+.21)}
 function advance(a,dx,dz){if(pass(a.x+dx,a.z))a.x+=dx;if(pass(a.x,a.z+dz))a.z+=dz}
-const PUBLIC_CAFE='CAFE', CHANNEL_PREFIX='we-are-still-alive-cafe-v011:';
+const PUBLIC_CAFE='CAFE', CHANNEL_PREFIX='we-are-still-alive-cafe-v012:';
 let playing=false,room='',channel=null,client=null,online=false,players=[],host='',id='',start=0,roundEnd=0,ended=false,held=null,selected=null,camYaw=0,zoom=4.35,joy={x:0,y:0},keys={},moveId=null,origin=[0,0],lastNet=0,lastState=0,localTasks=[],completed=new Set(),lastToast=0;
 const taskPool=[
  {id:'chair',label:'Move a chair 70 cm and release'},
@@ -1273,7 +1790,7 @@ let quality=Math.max(1,Math.sqrt(innerArea()/420000));function innerArea(){retur
 requestAnimationFrame(frame);window.addEventListener('resize',()=>engine.resize());document.addEventListener('visibilitychange',()=>{cafeAudio?.setHidden(document.hidden);if(document.hidden){cancelInput()}else last=performance.now()});window.addEventListener('pointerdown',()=>{if(playing)cafeAudio?.unlock()});
 const buttons=[$('enter')]
 buttons.forEach(b=>b.disabled=true);$('status').textContent='Opening the café…'
-window.LC_READY=Promise.resolve().then(()=>window.HavokPhysics({locateFile:()=> 'https://cdn.jsdelivr.net/npm/@babylonjs/havok@1.3.10/lib/umd/HavokPhysics.wasm'})).then(module=>{
- makeWorld(module);buttons.forEach(b=>b.disabled=false);$('status').textContent=''
+window.LC_READY=Promise.resolve().then(()=>window.HavokPhysics({locateFile:()=> 'https://cdn.jsdelivr.net/npm/@babylonjs/havok@1.3.10/lib/umd/HavokPhysics.wasm'})).then(async module=>{
+ window.LC_ART=await artReady;makeWorld(module);buttons.forEach(b=>b.disabled=false);$('status').textContent=''
 }).catch(e=>{$('status').textContent='Physics failed to load. Reload to retry.';console.error(e);throw e})
 window.LC_DEBUG={scene,engine,props,tables,chairs,npcs,local,remote,cafeAudio,get state(){return {playing,online,room,players,start,ended,held:held?.id,completed:[...completed]}}};

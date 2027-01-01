@@ -1,4 +1,4 @@
-# We Are Still Alive — v0.11
+# We Are Still Alive — v0.12
 A mobile-first, low-poly Parisian café physics comedy. No names or player badges appear in the 3D scene. Built with Babylon.js and Supabase Realtime; hosted on GitHub Pages.
 
 ## Play
@@ -20,13 +20,27 @@ Arms swing with the stride and reach forward near obstacles. Small objects follo
 
 One customer and one waiter share the same physics as players. Customers take breaks, look for open chairs and react to disturbances. The waiter checks on falls and tries to return dropped service items to the bar. Characters steer around nearby obstacles and can get stuck in clutter. Camera obstruction is estimated with segment tests against architectural bounds. Only intervening masonry walls and their architectural framing fade; counters, furniture, awnings, vegetation and fixtures remain opaque. The orbit is unchanged.
 
+## Visual identity
+The café has redesigned low-poly human models with tapered anatomy, tailored
+jackets, real facial volumes and hands, and a traditionally dressed waiter.
+Cane chairs have curved hoops and red/cream weave; tables have marble tops,
+brass borders and iron bases. The Paris-inspired frontage uses deep French
+windows, wrought-iron balconies, slate mansards and chimneys, terracotta
+awnings, warm pendant lamps, a working-looking counter, and a distant iron
+tower framed by street architecture. Photographic CC0 limestone, cobbles,
+paving and timber textures are downsampled for a nostalgic rendering style,
+with static material shading and a baked floor-shadow layer. There are no
+dynamic shadow maps or full-screen post-processing. The original collision
+bounds, item positions, two NPCs, physics rig and interactions remain.
+See [material credits](art/CREDITS.md).
+
 ## Physics and rooms
 
 Havok runs at 60 fixed steps per simulated second, limited to three substeps per frame. Rendering is capped at 30 FPS during play and throttled in the menu. Furniture uses compound collision shapes. Cups, spoons, newspapers, pastries, pots and trays are dynamic bodies. Objects stay where they settle during a round. Walking alternates foot placement targets in world space. Lower leg impulses, knee flexion, arm swing and torso rotation follow the stride. A damped grip pulls at a local point on the target with an opposite impulse on the forearm. Excessive separation and falls release the grip.
 
 Each player and NPC has ten dynamic bodies joined by nine limited joints throughout play. The chair stays independent. Seated NPCs use real chair contact. Joint motors follow walking and sitting targets and yield to collisions. A hard impact releases the motors, then the controller helps the torso rise and waits for a supported upright stance before restoring control. Obstacles can prevent recovery. The host streams joint rotations throughout play. The active bodies increase CPU use on the room host. The hand controller guides objects with damped velocity.
 
-One room host runs the simulation. Other players send movement and actions and interpolate replicated poses. Dynamic objects use quantized changes and periodic full updates. A host change can lose momentum. Closing or suspending the host tab can interrupt play. Rooms use public Supabase Realtime channels and rely on cooperative clients. The renamed v0.11 café uses a separate Realtime channel from earlier builds. The first visitor can interact while waiting in the shared café; the existing match reset synchronizes the room when a second visitor joins.
+One room host runs the simulation. Other players send movement and actions and interpolate replicated poses. Dynamic objects use quantized changes and periodic full updates. A host change can lose momentum. Closing or suspending the host tab can interrupt play. Rooms use public Supabase Realtime channels and rely on cooperative clients. The renamed v0.12 café uses a separate Realtime channel from earlier builds. The first visitor can interact while waiting in the shared café; the existing match reset synchronizes the room when a second visitor joins.
 
 ## Sound
 Recorded city ambience and muted café chatter blend with indoor/outdoor position.
