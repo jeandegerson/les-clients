@@ -1,7 +1,7 @@
-// Recorded audio only. No oscillators, synthesized ambience or streaming audio.
+// Sample playback only, including the paper and pastry Foley.
 (function(root){
  'use strict';
- const files=['step1','step2','step3','chair','ceramic','break','thud','wood1','wood2','scrape2','drag1','drag2','topple1','topple2','ceramic2','metal','voice_scream1','voice_scream2','voice_gasp1','voice_gasp2','voice_grunt1','voice_grunt2','voice_irritation1','voice_irritation2','voice_laugh1','voice_laugh2','splash1','splash2'];
+ const files=['step1','step2','step3','chair','ceramic','break','thud','wood1','wood2','scrape2','drag1','drag2','topple1','topple2','ceramic2','metal','voice_scream1','voice_scream2','voice_gasp1','voice_gasp2','voice_grunt1','voice_grunt2','voice_irritation1','voice_irritation2','voice_laugh1','voice_laugh2','splash1','splash2','paper','crunch'];
  const materialSounds={wood:['wood1','wood2'],scrape:['chair','scrape2'],drag:['drag1','drag2'],topple:['topple1','topple2'],ceramic:['ceramic','ceramic2'],metal:['metal']};
  const soundDurations={chair:1045,scrape2:1080,drag1:1720,drag2:1940,topple1:1250,topple2:1030};
  const clamp=(n,lo,hi)=>Math.max(lo,Math.min(hi,n));

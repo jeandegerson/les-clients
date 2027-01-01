@@ -1,6 +1,6 @@
 # Recorded sound effects
 
-All audio in this game comes from recorded material, not generated synthesis.
+The original game audio comes from recordings. Additional Foley is listed below.
 The audio files are separately licensed as identified below. The one-shots are trimmed, peak adjusted, given short edge fades and encoded as
 small MP3 files for Safari compatibility. No music is included.
 
@@ -48,3 +48,7 @@ peak adjustment. The recordings retain their indicated licenses.
 | --- | --- | --- |
 | splash1.mp3 | [water splash – small](https://freesound.org/people/morganveilleux/sounds/390005/), morganveilleux; short edited preview excerpt | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
 | splash2.mp3 | [Small Water Splash](https://freesound.org/people/qubodup/sounds/737233/), qubodup; short edited preview excerpt | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+
+### Newspaper and pastry
+
+paper.mp3 and crunch.mp3 are original Foley generated with Sound for these scenes, trimmed and converted to mono. These effects play through the ordinary gameplay mixer.

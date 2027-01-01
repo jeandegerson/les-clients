@@ -14,6 +14,7 @@ const game=require('./harness.cjs'),assert=require('node:assert/strict');
   for(let i=0;i<88;i++){simulate(timestep);nearest=Math.min(nearest,B.Vector3.Distance(f.root.position.add(pastryTip(f).applyRotationQuaternion(f.root.rotationQuaternion)),mouthPoint(a)));if(i%12===0)frames.push([+(elapsed-a.useStart).toFixed(2),f.bites,+a.usePose.toFixed(2),+nearest.toFixed(3)])}
  return {nearest,frames,bites:f.bites}})()`);
  console.log('first bite',stats);
+ assert(stats.nearest<.055,"pastry should actually approach the lips before a bite");
  assert(r('f.bites===1&&f.biteForms[1].isEnabled()&&!f.biteForms[0].isEnabled()&&!f.used'));
  // Movement interrupts the action, but the already consumed section stays gone.
  r('a.wishX=2.2;simulate(timestep);a.wishX=0;act(a,"drop");for(let i=0;i<25;i++)simulate(timestep)');

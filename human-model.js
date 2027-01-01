@@ -23,12 +23,53 @@ function create(B,scene){
   return new Promise((resolve,reject)=>{const t=new B.Texture(base+file+'?v=0130',scene,false,true,B.Texture.TRILINEAR_SAMPLINGMODE,resolve,()=>reject(Error('Human texture '+file)));mat.diffuseTexture=t;t.hasAlpha=file.endsWith('.png');});
  }
  api.load=async()=>{try{await Promise.all([...names.map(async n=>{let r=await fetch(base+n+'.bin?v=0130');if(!r.ok)throw Error(n);meshes[n]=decode(await r.arrayBuffer())}),...files.map(material)]);api.ready=true;return true}catch(e){console.warn('Human assets unavailable',e);return false}};
+ // Add one visual hinge without changing the nine physical joints or the
+ // network pose array. The skin stays shared across all instances.
+ function jawWeights(g){
+  for(let i=0;i<g.positions.length/3;i++){
+   const x=Math.abs(g.positions[3*i]),y=g.positions[3*i+1],z=g.positions[3*i+2];
+   // Curl the four fingers around the crust while leaving the thumb free.
+   if(g.positions[3*i]>.14&&y<.814&&g.matricesIndices[i*4]===5&&z<.036){
+    const grip=Math.min(1,(.814-y)/.046);
+    g.matricesIndices.set([5,11,0,0],i*4);g.matricesWeights.set([1-grip,grip,0,0],i*4);
+   }
+   if(y<1.54||y>1.609||z<.062||x>.078)continue;
+   const unit=v=>Math.max(0,Math.min(1,v));
+   const chin=unit((y-1.54)/.028)*unit((z-.062)/.057)*unit((.078-x)/.047);
+   const lower=unit((1.601-y)/(.003+x*.33));
+   const weight=chin*lower;
+   if(!weight)continue;
+   g.matricesIndices.set([1,10,0,0],4*i);
+   g.matricesWeights.set([1-weight,weight,0,0],4*i)
+  }
+  // A tapered dark inner lip strip follows the jaw at the lower edge.
+  // In the rest pose both edges coincide. No extra material or draw call.
+  const start=g.positions.length/3;
+  const more={positions:[],normals:[],uvs:[],matricesIndices:[],matricesWeights:[],colors:[],indices:[]};
+  for(let i=0;i<=16;i++){
+   const t=i/8-1,full=1-t*t;
+   for(let j=0;j<2;j++){
+    more.positions.push(.026*t,1.599-.002*t*t,.1545-.010*t*t);
+    more.normals.push(0,0,1);more.uvs.push(0,0);
+    more.matricesIndices.push(1,10,0,0);more.matricesWeights.push(1-full*j,full*j,0,0);
+    more.colors.push(.08,.018,.016,1)
+   }
+   if(i){const k=start+2*i;more.indices.push(k-2,k,k-1,k-1,k,k+1)}
+  }
+  for(const key in more){
+   const source=g[key],out=new source.constructor(source.length+more[key].length);
+   out.set(source);out.set(more[key],source.length);g[key]=out
+  }
+ }
  function mesh(a,skeleton,name,file,geometry=meshes[name]){
   const m=new B.Mesh('human '+name,scene);
   let shared=geometries[name];
   // All actors of a model reuse the same immutable vertex/index buffers;
   // each keeps its own joint transforms and skeleton.
   if(!shared||shared.isDisposed()){
+   if(name.startsWith('skin-')&&!geometry.hasJaw){
+    jawWeights(geometry);Object.defineProperty(geometry,'hasJaw',{value:true})
+   }
    const data=new B.VertexData();Object.assign(data,geometry);
    shared=geometries[name]=new B.Geometry('human asset '+name,scene,data,false)
   }
@@ -92,6 +133,10 @@ function create(B,scene){
   a.head.scaling.setAll(1);
   const nodes=[a.head,...a.arms,...a.fore,...a.legs,...a.shins],parents=[0,0,0,2,3,0,0,6,7],bones=[root];
   for(let i=0;i<nodes.length;i++){const n=nodes[i],bone=new B.Bone(n.name+' '+i,s,bones[parents[i]],B.Matrix.Translation(n.position.x,n.position.y,n.position.z),null,null,i+1);bone.linkTransformNode(n);bones.push(bone)}
+  a.jaw=new B.TransformNode('jaw',scene);a.jaw.parent=a.head;a.jaw.position.set(0,.101,.046);
+  new B.Bone('mandible',s,bones[1],B.Matrix.Translation(0,.101,.046),null,null,10).linkTransformNode(a.jaw);
+  a.fingers=new B.TransformNode('finger curl',scene);a.fingers.parent=a.fore[1];a.fingers.position.set(-.018,-.236,0);
+  new B.Bone('grip',s,bones[5],B.Matrix.Translation(-.018,-.236,0),null,null,11).linkTransformNode(a.fingers);
   s.computeAbsoluteMatrices(true);
   dress(a,s);a.root.onDisposeObservable.add(()=>s.dispose());
  };

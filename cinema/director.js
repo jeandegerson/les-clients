@@ -111,6 +111,22 @@ window.studio = (() => {
     plan.shots.push({at:time,eye,to:[eye[0]-.4*side,h-.06,z],track:'actor',aim:[0,.97,0],fov:1.18});
     shotAt=time;
   }
+  // Rehearsal evidence comes from the live player and the named props,
+  // never from scheduled commands. Keep the samples cheap enough for 30 Hz.
+  const evidence=[];
+  function sample(){
+    if(!plan.requires)return;
+    const subject=objects[plan.subject];
+    if(!subject)throw Error('Missing film subject: '+plan.subject);
+    const motion=subject.paperMotion;
+    const age=elapsed-(local.biteAt??-100);
+    evidence.push({time,held:subject.owner===local.id,reading:local.use==='read',
+      jaw:local.jaw?.rotation.x||0,chew:age>.18&&age<1.17?local.jaw?.rotation.x||0:0,
+      bites:subject.bites||0,consumed:!!subject.used,
+      readingSpread:local.use==='read'&&subject.owner===local.id?motion?.spread||0:0,
+      flex:motion?Math.abs(motion.flex):0,flight:subject.flight||0,
+      landed:!!motion&&!subject.owner&&!subject.flight&&!subject.openPaper.isEnabled()&&subject.root.position.y<.22})
+  }
   function step(index,render=true){
     time=index/30;
     if(plan.autoCamera)cut();
@@ -120,6 +136,7 @@ window.studio = (() => {
     clearSelection();
     const i=plan.shots.findLastIndex(s=>s.at<=time);
     frameShot(plan.shots[i],plan.autoCamera ? Math.min(plan.duration,shotAt+3) : (plan.shots[i+1]?.at??plan.duration));
+    sample();
     if(!render)return;
     scene.render(false);
     return canvas.toDataURL('image/jpeg',.96).split(',')[1];
@@ -129,5 +146,5 @@ window.studio = (() => {
     if(shot)plan.shots=[...plan.shots.filter(s=>s.at<at),{...shot,at}];
   }
   return {startFilm,observe,step,direct,record:(key,gain,pan,rate)=>events.push([time,key,gain,pan,rate]),
-    report:()=>({events,log,shots:plan.shots,actions:plan.actions})};
+    report:()=>({events,log,evidence,shots:plan.shots,actions:plan.actions})};
 })();

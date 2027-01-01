@@ -16,7 +16,7 @@ const tick=()=>new Promise(resolve=>setImmediate(resolve))
  const chair={i:1,root:{position:{x:1,y:.13,z:-2}}}
  assert.equal(sound.status.state,'unavailable')
  sound.start();await tick();await tick()
- assert.equal(sound.status.loaded,28);assert.equal(sound.status.loops,0);assert.equal(played.length,0);assert.equal(requested.length,28);assert.ok(!requested.some(p=>/street|cafe/.test(p)))
+ assert.equal(sound.status.loaded,30);assert.equal(sound.status.loops,0);assert.equal(played.length,0);assert.equal(requested.length,30);assert.ok(!requested.some(p=>/street|cafe/.test(p)))
  sound.update(100,local,[local],[chair],0)
  const initial=played.length
  local.vz=1.5

@@ -63,7 +63,7 @@ def capture(plan,width,frames,interval,seed,decide=None):
           crypto.randomUUID=()=>'{seed%4096:03x}00000-0000-4000-8000-000000000000';""")
         page.goto('http://localhost/index.html')
         page.evaluate('args=>studio.startFilm(...args)',[plan,width,width*16//9])
-        page.wait_for_function('LC_DEBUG.cafeAudio.status.loaded===28',timeout=15000)
+        page.wait_for_function('LC_DEBUG.cafeAudio.status.loaded===30',timeout=15000)
         history=[]
         for n in range(plan['duration']*30):
             if decide and n%15==0:
@@ -122,11 +122,25 @@ def export(report,frames,out):
     out.with_suffix('.txt').write_text(caption+'\n')
     out.with_suffix('.json').write_text(json.dumps(report,indent=2))
 
+def verify(plan,report):
+    """Reject a missed beat even when the actor attempted the right command."""
+    failures=[]
+    for requirement in plan.get('requires',[]):
+        key=requirement['signal']
+        start,end=requirement['during']
+        values=[row[key] for row in report['evidence'] if start<=row['time']<end and key in row]
+        matches=sum(requirement.get('min',1)<=v<=requirement.get('max',float('inf')) for v in values)
+        if matches<requirement.get('frames',1):
+            failures.append(f"{key} at {start}–{end}s ({matches} matching frames)")
+    if failures:
+        raise RuntimeError("Gameplay rehearsal failed. Review the action or develop the missing capability before filming: "+', '.join(failures))
+
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('scene',type=Path,nargs='?',default=HERE/'chair.json')
     parser.add_argument('--out',type=Path,default=Path('reel.mp4'))
-    parser.add_argument('--seed',type=int,default=13)
+    parser.add_argument('--seed',type=int)
+    parser.add_argument('--rehearse',action='store_true')
     parser.add_argument('--width',type=int,choices=[270,540,720,1080],default=1080)
     args=parser.parse_args()
     plan=json.loads(args.scene.read_text())
@@ -135,7 +149,16 @@ def main():
     args.out.parent.mkdir(parents=True,exist_ok=True)
     with tempfile.TemporaryDirectory() as directory:
         frames=Path(directory)
-        report=capture(plan,args.width,frames,1,args.seed)
+        seed=args.seed if args.seed is not None else plan.get('seed',13)
+        if args.rehearse or plan.get('requires'):
+            trial=frames/'trial'
+            trial.mkdir()
+            rehearsal=capture(plan,270,trial,30,seed)
+            verify(plan,rehearsal)
+            print('Rehearsal passed')
+            if args.rehearse:return
+        report=capture(plan,args.width,frames,1,seed)
+        verify(plan,report)
         export(report,frames,args.out)
 
 if __name__=='__main__':

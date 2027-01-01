@@ -1201,18 +1201,95 @@ function newspaperPages(p){
    for(let j=0;j<4;j++)for(let k=0;k<28;k++){const x=9+j*62,y=70+k*6;c.fillRect(x,y,k%6===5?27:52,1.2)}
    c.fillStyle='#a29783';c.fillRect(135,70,111,65);c.fillStyle='#716959';c.fillRect(142,77,97,50);c.fillStyle='#49443b';c.fillRect(156,87,55,36);
    c.fillStyle='#baa98a';c.fillRect(127,0,1,256);c.strokeStyle='#b3a487';c.strokeRect(3,3,250,250)
-  });mat('newsPages','#ffffff',map);mats.newsPages.unfreeze();mats.newsPages.backFaceCulling=false;mats.newsPages.twoSidedLighting=true;mats.newsPages.emissiveTexture=map;mats.newsPages.emissiveColor=new B.Color3(.27,.27,.27);mats.newsPages.freeze()
+  });mat('newsPages','#ffffff',map);mats.newsPages.unfreeze();mats.newsPages.backFaceCulling=true;mats.newsPages.twoSidedLighting=true;mats.newsPages.emissiveTexture=map;mats.newsPages.emissiveColor=new B.Color3(.27,.27,.27);mats.newsPages.freeze()
  }
  // A folded paper is thin, with visible pages and a curved crease. Open
  // broadsheet has two separate curved leaves joined at the centre fold.
- const folded=visualSurface('folded printed newspaper',[-.15,.008,-.205,0,.015,-.205,.15,.008,-.205,-.15,.008,.205,0,.015,.205,.15,.008,.205],[0,3,1,1,3,4,1,4,2,2,4,5],[0,0,.25,0,.5,0,0,1,.25,1,.5,1],'newsPages',p.root,false);
+ const folded=visualSurface('folded printed newspaper',[-.15,.008,-.205,0,.015,-.205,.15,.008,-.205,-.15,.008,.205,0,.015,.205,.15,.008,.205],[0,1,3,1,4,3,1,2,4,2,5,4],[0,1,.25,1,.5,1,0,0,.25,0,.5,0],'newsPages',p.root,false);
  const edges=box('thin paper leaves',0,.004,0,.297,.008,.405,'paper',p.root,null,false);
  const fold=box('newspaper fold',-.15,.009,0,.006,.008,.410,'cream',p.root,null,false);
- p.folded=[folded,edges,fold];
- const pos=[],uv=[],idx=[],xs=[-.29,-.15,-.034,0,.034,.15,.29],ys=[.018,.008,.014,.027,.014,.008,.018];
- for(let j=0;j<3;j++)for(let i=0;i<xs.length;i++){const z=-.205+j*.205;pos.push(xs[i],ys[i]+(j===0?.009:0),z);uv.push((xs[i]+.29)/.58,j/2)}
- for(let j=0;j<2;j++)for(let i=0;i<6;i++){let k=j*7+i;idx.push(k,k+7,k+1,k+1,k+7,k+8)}
- p.openPaper=visualSurface('open broadsheet newspaper',pos,idx,uv,'newsPages',p.root,false);p.openPaper.setEnabled(false)
+ const reverse=visualSurface('back page',[-.15,-.001,-.205,.15,-.001,-.205,-.15,-.001,.205,.15,-.001,.205],[0,2,1,1,2,3],[1,1,.5,1,1,0,.5,0],'newsPages',p.root,false);
+ p.folded=[folded,edges,fold,reverse];
+ // Three nested signatures in one dynamic mesh. Each leaf has its own
+ // winding and UVs on the reverse side so type never shows through backwards.
+ const pos=[],uv=[],idx=[];
+ for(let layer=0;layer<3;layer++)for(let side=0;side<2;side++){
+  const base=pos.length/3;
+  for(let row=0;row<=8;row++)for(let col=0;col<=12;col++){
+   const u=col/12,v=row/8;
+   pos.push(.58*(u-.5),layer*.002,.41*(v-.5));
+   uv.push(side?1-u:u,1-v);
+   if(row&&col){
+    const k=base+row*13+col;
+    if(side)idx.push(k-14,k-1,k-13,k-1,k,k-13);
+    else idx.push(k-14,k-13,k-1,k-1,k-13,k)
+   }
+  }
+ }
+ const mesh=p.openPaper=visualSurface('open broadsheet newspaper',pos,idx,uv,'newsPages',p.root,false);
+ p.sheet=new Float32Array(pos);p.normals=new Float32Array(pos.length);
+ mesh.setVerticesData('position',p.sheet,true);mesh.setVerticesData('normal',p.normals,true);
+ mesh.setEnabled(false);
+ p.paperMotion={spread:0,flex:0,speed:0,descending:false};
+}
+function paperSound(p,gain){
+ const v=p.root.position;
+ cafeAudio?.effect('paper',v.x,v.z,gain)
+}
+function pagesTick(p,a,dt){
+ const s=p.paperMotion,reading=a?.use==='read',moving=!!p.flight;
+ if(reading!==!!s.reading){
+  s.reading=reading;s.speed=reading?2.1:-1.6;if(!moving)paperSound(p,reading?.85:.52)
+ }
+ const show=reading||moving;
+ paperOpen(p,show);
+ if(!show){s.spread=s.flex=s.speed=0;return}
+ if(moving)p.openPaper.scaling.x=1;
+ const v=p.holdVelocity,wind=moving?1:Math.min(1,v?.length()*.28||0);
+ const t=ownerSim?elapsed:performance.now()/1000;
+ const spread=reading?1:clamp((p.flight-.06)*2,0,1);
+ s.spread+=(spread-s.spread)*(1-Math.exp(-dt*(reading?8:12)));
+ // Hand impulses excite the crease. Free edges lag the spine, particularly
+ // when air catches the spread after a drop.
+ s.speed+=dt*(wind*6*Math.sin(t*15)-62*s.flex-8*s.speed);
+ s.flex=clamp(s.flex+s.speed*dt,-.3,.3);
+ let k=0;
+ for(let layer=0;layer<3;layer++)for(let face=0;face<2;face++){
+  for(let row=0;row<=8;row++){
+   const v=row/8,tip=Math.pow(v,1.7),flutter=Math.sin(10*t+v*3-layer*.8);
+   const fan=(layer-1)*(.0024+tip*(.012+.041*wind+.009*flutter));
+   for(let col=0;col<=12;col++){
+    const u=(col-6)/6,b=Math.abs(u),edge=b*b;
+    const bend=(1-s.spread)*1.53+.11+s.flex*.51;
+    const rise=.023-.016*Math.sin(b*Math.PI)+.011*edge;
+    const curl=tip*(.022*Math.sin(4*t+u*3)+s.flex*.27+wind*.03*flutter);
+    p.sheet[k++]=u*(.29-.003*layer)*Math.cos(bend);
+    p.sheet[k++]=rise+fan+curl-.29*b*Math.sin(bend)+.027*b;
+    p.sheet[k++]=.41*(v-.5)-.006*layer*v-tip*.015*Math.abs(s.flex)
+   }
+  }
+ }
+ const m=p.openPaper;
+ B.VertexData.ComputeNormals(p.sheet,m.getIndices(),p.normals);
+ m.updateVerticesData('position',p.sheet,true);m.updateVerticesData('normal',p.normals)
+}
+// Keep the grip/stock identity and collision body while airborne. Drag acts
+// at physics frequency. Leave sleeping papers alone once they touch down.
+function driftPaper(p,dt){
+ const body=p.rb;if(!body||!p.flight)return;
+ const v=body.getLinearVelocity(),s=p.paperMotion;
+ p.flight=Math.max(0,p.flight-dt);
+ if(v.y<-.4)s.descending=true;
+ if(s.descending&&v.y>-.17)p.flight=Math.max(0,Math.min(p.flight,.12));
+ if(!p.flight){paperSound(p,.26);return}
+ const sway=Math.sin(elapsed*7+p.i);
+ v.y=Math.max(-.94-.16*sway,v.y);
+ v.x+=(sway*1.13-v.x)*dt*4;
+ v.z+=(.31*Math.cos(elapsed*7)-v.z)*dt*4;
+ body.setLinearVelocity(v);
+ const w=body.getAngularVelocity();
+ w.x+=(1.42-w.x)*dt*7;w.z+=(sway*2.35-w.z)*dt*6;
+ body.setAngularVelocity(w)
 }
 function croissantBites(f,count){
  if(!f.biteForms)return;
@@ -1225,7 +1302,7 @@ function paperOpen(p,open){
 }
 for(let p of props){
  if(p.saucer){const table=tables[Number(p.id.slice(-1))];if(table)p.saucer.setParent(table.root)}
- if(p.biteForms){for(const form of p.biteForms)combine(form);croissantBites(p,0)}
+ if(p.biteForms){for(const form of p.biteForms){combine(form);form.scaling.setAll(.59)}croissantBites(p,0)}
  else combine(p.root);
  if(p.kind==='coffee')coffeeInit(p);else if(p.kind==='paper')newspaperPages(p)
 }
@@ -1359,7 +1436,7 @@ for(let i=0;i<spots.length;i++){
  const a=actor(i===0?'npc0':'npc2',[2,0][i],...spots[i],i===1,i===0?0:undefined)
  a.pose=a.waiter?'stand':'sit';a.yaw=i===0?Math.PI/2:-Math.PI/2;npcs.push(a)
 }
-function pose(a,dt){if(a.streetMode){const speed=Math.hypot(a.vx||0,a.vz||0);a.walk=(a.walk||0)+dt*2*Math.PI*(.82+speed*.24);streetWalkPose(a,a.walk,speed);ragPose(a,dt);return}if(a.links||a.netJoints){ragPose(a,dt);return}if(!playing)a.root.position.set(a.x,a.z<.2?.074:.136,a.z);a.body.position.y=a.pose==='sit'?-.31:.012*Math.abs(Math.sin(a.walk))*Math.min(1,Math.hypot(a.vx,a.vz));a.body.rotation.y=a.yaw-(a.root.rotationQuaternion?.toEulerAngles().y||0);let w=a.hard?0:Math.min(1,Math.hypot(a.vx,a.vz)/1.6);a.walk+=dt*(4+w*6);const s=Math.sin(a.walk)*w;a.body.rotation.z=s*.045+(a.hold?.06:0);a.body.rotation.x=w*.045;a.legs[0].rotation.x=a.pose==='sit'?-1.24:s*.62;a.legs[1].rotation.x=a.pose==='sit'?-1.24:-s*.62;a.shins.forEach((k,i)=>k.rotation.x=a.pose==='sit'?1.24:Math.max(0,s*(i?1:-1))*.55);a.arms[0].rotation.x=a.pose==='sit'?-.68:-s*.55;a.arms[1].rotation.x=a.hold?-1.08:a.pose==='sit'?-.68:s*.55;a.arms[0].rotation.z=0;a.arms[1].rotation.z=a.hold?-.13:0;ragPose(a,dt)}
+function pose(a,dt){biteMotion(a,dt);if(a.streetMode){const speed=Math.hypot(a.vx||0,a.vz||0);a.walk=(a.walk||0)+dt*2*Math.PI*(.82+speed*.24);streetWalkPose(a,a.walk,speed);ragPose(a,dt);return}if(a.links||a.netJoints){ragPose(a,dt);return}if(!playing)a.root.position.set(a.x,a.z<.2?.074:.136,a.z);a.body.position.y=a.pose==='sit'?-.31:.012*Math.abs(Math.sin(a.walk))*Math.min(1,Math.hypot(a.vx,a.vz));a.body.rotation.y=a.yaw-(a.root.rotationQuaternion?.toEulerAngles().y||0);let w=a.hard?0:Math.min(1,Math.hypot(a.vx,a.vz)/1.6);a.walk+=dt*(4+w*6);const s=Math.sin(a.walk)*w;a.body.rotation.z=s*.045+(a.hold?.06:0);a.body.rotation.x=w*.045;a.legs[0].rotation.x=a.pose==='sit'?-1.24:s*.62;a.legs[1].rotation.x=a.pose==='sit'?-1.24:-s*.62;a.shins.forEach((k,i)=>k.rotation.x=a.pose==='sit'?1.24:Math.max(0,s*(i?1:-1))*.55);a.arms[0].rotation.x=a.pose==='sit'?-.68:-s*.55;a.arms[1].rotation.x=a.hold?-1.08:a.pose==='sit'?-.68:s*.55;a.arms[0].rotation.z=0;a.arms[1].rotation.z=a.hold?-.13:0;ragPose(a,dt)}
 function clamp(n,a,b){return Math.max(a,Math.min(b,n))}
 function dist(x,z,a){return Math.hypot(x-a.x,z-a.z)}
 const pieces=[...tables,...chairs],things=[...pieces,...props], Q=B.Quaternion, M=B.PhysicsMotionType
@@ -1482,7 +1559,7 @@ function makeWorld(module){
  const legs=[]
  for(const x of [-.22,.22])for(const z of [-.2,.2])legs.push(boxShape(x,.23,z,.058,.46,.058))
  const chairShape=compound([...legs,boxShape(0,.49,0,.53,.08,.51),boxShape(0,.83,-.235,.53,.64,.06)],.56)
- const makeProps=()=>({saucepan:compound([cylinder(.008,.14,.15),boxShape(.235,.12,0,.23,.045,.048)],.59),plate:cylinder(.008,.039,.155),bottle:cylinder(.005,.34,.058),cloth:boxShape(0,.024,0,.23,.048,.19),coffee:cylinder(CUP_BASE,.145*CUP_SCALE,.085*CUP_SCALE),croissant:boxShape(0,.066,.035,.31,.13,.15),spoon:boxShape(0,.021,.015,.065,.042,.27),paper:boxShape(0,.02,0,.30,.04,.43),plant:cylinder(0,.35,.14),tray:cylinder(.01,.06,.31),broom:compound([cylinder(.07,1.15,.022),boxShape(0,.048,0,.30,.095,.08)],.82,.025)})
+ const makeProps=()=>({saucepan:compound([cylinder(.008,.14,.15),boxShape(.235,.12,0,.23,.045,.048)],.59),plate:cylinder(.008,.039,.155),bottle:cylinder(.005,.34,.058),cloth:boxShape(0,.024,0,.23,.048,.19),coffee:cylinder(CUP_BASE,.145*CUP_SCALE,.085*CUP_SCALE),croissant:boxShape(0,.039,.046,.185,.078,.105),spoon:boxShape(0,.021,.015,.065,.042,.27),paper:boxShape(0,.02,0,.30,.04,.43),plant:cylinder(0,.35,.14),tray:cylinder(.01,.06,.31),broom:compound([cylinder(.07,1.15,.022),boxShape(0,.048,0,.30,.095,.08)],.82,.025)})
  const shapes=makeProps(),heldShapes=makeProps()
  // A newspaper flexes rather than forcing a seated person off balance.
  heldShapes.paper.dispose();heldShapes.paper=boxShape(0,.02,0,.15,.025,.20);
@@ -1516,6 +1593,7 @@ function resetRoom(){
  for(const s of fragments)s.shard.dispose();fragments.length=0
  for(const d of coffeeEffects)d.mesh.dispose();coffeeEffects.length=0
  for(const a of allPeople()){
+  a.biteAt=null;a.jawOpen=0;a.lastNetBite=undefined;
   releaseBody(a);a.streetMode=null;a.streetSide=0;a.streetWait=0;a.streetLeaving=false;a.streetLeaveAt=190;a.streetExitSince=0;a.streetStandUntil=0;a.streetEntryGrace=0;a.streetArrival=false;a.freeUntil=0;a.busy=false;a.hard=false;a.seat=null;a.pose='stand';a.grip=null;a.pulledBy=null;a.hold=null;a.use=null;a.usePose=0;a.useStart=0;a.hit=0;a.lastShock=-1;a.jx=a.jz=a.stagger=a.noSit=a.inX=a.inZ=0;a.netJoints=null;for(const n of a.parts)n.rotationQuaternion=null;a.wishX=a.wishZ=0;a.goal=null;a.serviceReach=null;a.servicePath=null;a.sweepTarget=null;a.lastSweep=-1;a.furnitureTask=null;a.furnitureRetry=0;a.voiceMemory=null;a.splashMemory=null;a.customerOrdered=false;a.customerOrderTable=null;a.customerOrderUntil=0;a.waiterVisit=null;a.waiterChair=-1;a.waiterVisitSerial=0;a.waiterGreeted=false;a.callGesture=null
   a.root.rotationQuaternion=originQ()
  }
@@ -1523,7 +1601,7 @@ function resetRoom(){
  if(!ready)return
  for(const f of things){
   releaseBody(f);f.root.position.copyFrom(f.home);f.root.rotationQuaternion.copyFrom(f.homeRotation||Q.RotationYawPitchRoll(f.ang||0,0,0))
-  f.tidyRetry=0;f.replaceAt=0;f.lastVoiceTip=-10;f.down=f.used=false;f.owner=f.goal=f.delivered=null;f.root.setEnabled(true);f.drinking=f.sipContact=false;f.sipRemaining=0;f.lastCarry=null;f.holdVelocity=null;paperOpen(f,false);coffeeReset(f);croissantBites(f,0)
+  f.flight=0;if(f.paperMotion)f.paperMotion.reading=false;f.tidyRetry=0;f.replaceAt=0;f.lastVoiceTip=-10;f.down=f.used=false;f.owner=f.goal=f.delivered=null;f.root.setEnabled(true);f.drinking=f.sipContact=false;f.sipRemaining=0;f.lastCarry=null;f.holdVelocity=null;paperOpen(f,false);coffeeReset(f);croissantBites(f,0)
   if(f.i<15){f.x=f.home.x;f.z=f.home.z}
  }
  npcs.forEach((a,i)=>{[a.x,a.z]=spots[i];a.root.setEnabled(true);a.root.position.set(a.x,a.z<.2?.07:.13,a.z);a.mind=null;if(!a.waiter){a.seat=chairs[0];a.pose='sit'}});resetPigeonNetwork()
@@ -1570,6 +1648,31 @@ function startSweep(a,x,z){
  if(!Number.isFinite(x)||!Number.isFinite(z)){x=a.x+Math.sin(a.yaw)*.63;z=a.z+Math.cos(a.yaw)*.63}
  a.use='sweep';a.useStart=elapsed;a.lastSweep=-1;a.sweepTarget=[x,z];a.usePose=0;return true
 }
+// The mouth opens ahead of contact. Closing on food triggers three smaller,
+// asymmetric chews that can continue after the final bite leaves the hand.
+function biteMotion(a,dt){
+ const now=ownerSim?elapsed:streetClock;
+ const age=now-(a.biteAt??-100);
+ const phase=ownerSim?(elapsed-a.useStart)%1.85:(a.netBitePhase||0);
+ const open=a.use==='eat'&&!a.hard&&age>.55?
+   clamp((phase-.23)/.31,0,1)*clamp((.86-phase)/.16,0,1):0;
+ const t=clamp((age-.115)/1.1,0,1);
+ const chew=Math.sin(t*Math.PI*3)**2*(1-.4*t);
+ const target=a.hard?0:Math.max(open,chew*.24);
+ a.jawOpen=(a.jawOpen||0)+(target-(a.jawOpen||0))*(1-Math.exp(-dt*33));
+ if(a.fingers){
+  const amount=a.hold?.startsWith('bread')?.93:0;
+  a.fingers.rotation.z+=(-amount-a.fingers.rotation.z)*(1-Math.exp(-dt*18))
+ }
+ if(a.jaw){
+  a.jaw.rotation.x=.205*a.jawOpen;
+  a.jaw.rotation.y=.032*Math.sin(t*6*Math.PI)*chew
+ }
+}
+function noteBite(a){
+ a.biteAt=ownerSim?elapsed:streetClock;
+ cafeAudio?.effect('crunch',a.x,a.z,.43)
+}
 function stepUse(a,dt,speed){
  const p=a.use&&heldProp(a);
  if(a.use&&(!p||a.hard||a.pulledBy||a.grip||speed>.15))endUse(a);
@@ -1578,7 +1681,7 @@ function stepUse(a,dt,speed){
  if(a.use==='sweep'&&age>=2.8)endUse(a);
  if(a.use==='eat'&&age>=a.eatDuration)endUse(a);
  const bitePhase=age%1.85;
- const goal=a.use==='read'||a.use==='sweep'?1:a.use==='drink'?Math.min(1,Math.max(0,age/.68),Math.max(0,(2.82-age)/.66)):a.use==='eat'?Math.min(1,Math.max(0,bitePhase/.52),Math.max(0,(1.65-bitePhase)/.48)):0;
+ const goal=a.use==='read'||a.use==='sweep'?1:a.use==='drink'?Math.min(1,Math.max(0,age/.68),Math.max(0,(2.82-age)/.66)):a.use==='eat'?Math.min(1,Math.max(0,bitePhase/.52),Math.max(0,(1.42-bitePhase)/.62)):0;
  a.usePose=(a.usePose||0)+(goal-(a.usePose||0))*(1-Math.exp(-dt*12));
  if(a.usePose<.001)a.usePose=0
 }
@@ -1917,7 +2020,7 @@ function handPoint(a,side,physical=true){
 }
 function actorYaw(a){return a.root.rotationQuaternion?.toEulerAngles().y||a.yaw||0}
 function mouthPoint(a,physical=true){
- const n=physical&&a.links?a.links[0].n:a.head,p=V(0,.12,.115);
+ const n=physical&&a.links?a.links[0].n:a.head,p=a.use==='eat'?V(0,.062,.158):V(0,.12,.115);
  if(physical&&a.links)return n.position.add(p.applyRotationQuaternion(n.rotationQuaternion));
  n.computeWorldMatrix(true);return B.Vector3.TransformCoordinates(p,n.getWorldMatrix())
 }
@@ -1955,8 +2058,8 @@ function callGesturePose(a,item){
  return {amount,wave,side:twoHands?0:-1,turn:a.use==='drink'||a.use==='eat'?null:turn}
 }
 function pastryRotation(yaw,pose=0){return Q.RotationYawPitchRoll(yaw,-.22*pose,-.13*pose)}
-function pastryGrip(){return V(.108,.051,.018)}
-function pastryTip(f){return V(-.12+.090*(f.bites||0),.067,.053)}
+function pastryGrip(){return V(.108,.051,.018).scale(.59)}
+function pastryTip(f){return V(-.139+.104*(f.bites||0),.057,.069).scale(.59)}
 function heldTargets(a,f,yaw){
  const q=Q.RotationYawPitchRoll(yaw,0,0),p=a.root.position,world=v=>p.add(v.applyRotationQuaternion(q));
  const reading=f.kind==='paper'&&a.use==='read',wide=reading||f.kind==='tray'||f.kind==='plant';
@@ -1970,8 +2073,10 @@ function heldTargets(a,f,yaw){
   right=B.Vector3.Lerp(right,target,a.usePose||0);a.sipTarget=right
  }
  if(f.kind==='croissant'&&a.use==='eat'){
-  const rot=pastryRotation(yaw,a.usePose||0),target=mouthPoint(a).add(pastryGrip().subtract(pastryTip(f)).applyRotationQuaternion(rot));
-  right=B.Vector3.Lerp(right,target,a.usePose||0)
+  const rot=pastryRotation(yaw,a.usePose||0),target=mouthPoint(a).add(pastryGrip().subtract(pastryTip(a.eatCycle===Math.floor((elapsed-a.useStart)/1.85)?{bites:f.bites-1}:f)).applyRotationQuaternion(rot));
+  // Lead the damped hand slightly to compensate for weight at full flexion.
+  target.addInPlace(V(0,.024,-.021).applyRotationQuaternion(q));
+  right=B.Vector3.Lerp(right,target,a.usePose||0);a.sipTarget=right
  }
  if(f.kind==='paper'&&!reading)right=world(V(.27,1.07,.20));
  if(['spoon','saucepan','bottle','cloth'].includes(f.kind))right=world(V(.23,1.14,.28));
@@ -2163,15 +2268,22 @@ function drive(a,dt){
   const pitch=recovery?recovery.pitch+crawl*.38:brace*.17+(step?.18*step.tuck:0)+crawl*.87+crouch*.48+weight*.05+swing*.12+effort*1.7
   steer(b,q,Q.RotationYawPitchRoll(yaw+.105*roll,pitch,.065*roll),strength*(a.stagger>elapsed?.09:.36),a.hard?4:7)
   a.sipTarget=null;
-  const item=a.hold&&!a.grip&&!a.hard&&!step?heldProp(a):null,targets=item?heldTargets(a,item,yaw):a.waiter&&a.furnitureTask&&a.grip&&!a.hard&&!step?furnitureHands(a,yaw):a.serviceReach&&!a.hard&&!step?{right:armAngles(a,1,a.serviceReach,yaw)}:null;
+  const item=a.hold&&!a.grip&&!a.hard&&!step?heldProp(a):null;let targets=item?heldTargets(a,item,yaw):a.waiter&&a.furnitureTask&&a.grip&&!a.hard&&!step?furnitureHands(a,yaw):a.serviceReach&&!a.hard&&!step?{right:armAngles(a,1,a.serviceReach,yaw)}:null;
+  // Retract the empty palm towards the chest before lowering it past
+  // a tabletop. Returning directly from the last bite sweeps cups away.
+  if(!targets&&c&&!a.hold&&!a.hard&&a.biteAt!=null&&elapsed-a.biteAt<1.1){
+   const t=clamp((elapsed-a.biteAt)/.85,0,1);
+   const rest=V(.23,1.31,.16).applyRotationQuaternion(Q.RotationYawPitchRoll(yaw,0,0)).add(a.root.position);
+   targets={right:armAngles(a,1,B.Vector3.Lerp(mouthPoint(a),rest,t*t*(3-2*t)),yaw)}
+  }
   const signal=callGesturePose(a,item);
   // A small damped physical hand motor corrects the angular solver when
   // the elbow is deeply flexed. No arm or cup teleport; contacts persist.
-  if(a.sipTarget&&a.use==='drink'){
+  if(a.sipTarget&&(a.use==='drink'||a.use==='eat')){
    const fore=a.links[6],hand=handPoint(a,1),gap=a.sipTarget.subtract(hand);
    const v=fore.b.getLinearVelocity().add(B.Vector3.Cross(fore.b.getAngularVelocity(),hand.subtract(fore.n.position)));
    const motion=v.subtract(b.getLinearVelocity());
-   const force=gap.scale(160).subtract(motion.scale(15));
+   const force=gap.scale(a.use==='eat'?340:160).subtract(motion.scale(a.use==='eat'?22:15));
    if(force.lengthSquared()>60*60)force.normalize().scaleInPlace(60);
    const impulse=force.scale(dt);fore.b.applyImpulse(impulse,hand);b.applyImpulse(impulse.scale(-1),a.links[5].n.position);
   }
@@ -2461,8 +2573,8 @@ function carry(f,a,dt){
  if(f.kind==='croissant'&&a.use==='eat'){
   const age=elapsed-a.useStart,cycle=Math.floor(age/1.85),phase=age%1.85;
   const bitePoint=g.position.add(pastryTip(f).applyRotationQuaternion(g.rotation));
-  if(cycle!==a.eatCycle&&phase>=.67&&phase<=1.32&&(a.usePose||0)>.67&&B.Vector3.Distance(bitePoint,mouthPoint(a))<.23){
-   a.eatCycle=cycle;croissantBites(f,(f.bites||0)+1);
+  if(cycle!==a.eatCycle&&phase>=.71&&phase<=1.12&&(a.usePose||0)>.67&&B.Vector3.Distance(bitePoint,mouthPoint(a))<.065){
+   a.eatCycle=cycle;noteBite(a);croissantBites(f,(f.bites||0)+1);
    if(f.bites===3){
     // Explicitly consume the same finite-stock item. It is not another
     // break/replacement event; dropping part of a pastry remains possible.
@@ -2491,6 +2603,9 @@ function heldVisual(f,a){
  if(f.openPaper)f.openPaper.scaling.x=g.scale
 }
 function releaseHeld(f){
+ if(f.openPaper&&f.owner&&!f.used){
+  f.flight=1.6;f.paperMotion.descending=false;paperSound(f,.52)
+ }
  // The exact last visible grip location becomes the dynamic body's origin.
  // Carry velocity is inherited on drops and on disconnects/falls.
  f.owner=null;f.drinking=f.sipContact=false;f.sipRemaining=0;paperOpen(f,false);
@@ -2542,7 +2657,7 @@ function act(a,op,f){
  if(op==='grab'){
   if(heavy(f)){catchObject(a,f);return}
   if(!f||f.i<15||a.hold||f.owner||f.used||f.root.position.y<a.root.position.y-.5||f.root.position.y>a.root.position.y+1.95||dist(a.x,a.z,f.kind==='broom'?pointOf(f,V(0,.55,0)):f.root.position)>1.55)return
-  endUse(a);releaseBody(f);f.lastCarry=null;f.holdVelocity=null;f.delivered=null;a.hold=f.id;f.owner=a.id;if(a===local)held=f;return
+  endUse(a);releaseBody(f);f.lastCarry=null;f.holdVelocity=null;f.delivered=null;a.hold=f.id;f.owner=a.id;if(f.openPaper){f.flight=0;paperSound(f,.45)}if(a===local)held=f;return
  }
  const p=props.find(o=>o.owner===a.id)
  if(!p)return
@@ -2700,6 +2815,7 @@ function simulate(dt){
  stepKitchenDoor(actors,dt);wakeSeatedFurniture(actors);
  for(const a of actors)drive(a,dt)
  for(const a of actors){if(a.grip)pull(a,dt);if(a.furnitureTask)furnitureAssist(a,dt)}
+ for(const p of props)if(p.flight)driftPaper(p,dt);
  for(const p of props)if(p.rb&&fragile(p)&&!p.owner)p.dropSpeed=-p.rb.getLinearVelocity().y
  world._step(dt)
  for(const f of pieces)stabilizeRest(f,actors,dt);
@@ -2766,7 +2882,7 @@ function restoreCafeWorld(state){
   const f=byKey.get(o?.key),r=o?.pose;
   if(!f||!Array.isArray(r)||r.length!==7||!r.every(n=>Number.isInteger(n)&&Math.abs(n)<32000)||Math.abs(r[0])>10000||r[1]< -3400||r[1]>6000||Math.abs(r[2])>13000||Math.hypot(...r.slice(3))<500)continue;
   releaseBody(f);f.root.position.copyFrom(readVector(r.slice(0,3)));f.root.rotationQuaternion.set(...r.slice(3).map(n=>n/1000)).normalize();
-  f.owner=null;f.goal=null;f.used=!!o.used;f.replaceAt=f.used&&Number(o.replace)>0?elapsed+clamp(Number(o.replace),.01,60):0;f.root.setEnabled(!f.used);paperOpen(f,false);
+  f.flight=0;f.owner=null;f.goal=null;f.used=!!o.used;f.replaceAt=f.used&&Number(o.replace)>0?elapsed+clamp(Number(o.replace),.01,60):0;f.root.setEnabled(!f.used);paperOpen(f,false);
   if(f.i<15)locate(f);
   if(f.liquid){if(Number.isFinite(o.fill))f.liquid.fill=clamp(o.fill/1000,0,1);if(Number.isFinite(o.drunk))f.liquid.drunk=clamp(o.drunk/1000,0,1);coffeeUpdate(f,0,true)}
   if(typeof croissantBites==='function'&&Number.isInteger(o.bites)&&f.kind==='croissant')croissantBites(f,clamp(o.bites,0,3))
@@ -2914,6 +3030,10 @@ function listen(ch){
     if(row[8]){scatter(f,f.goal.p);f.replaceAt=elapsed+15}
     else {f.root.position.copyFrom(f.goal.p);f.replaceAt=0}
    }
+   if(f.openPaper){
+    if(!first&&f.owner!==row[9])paperSound(f,.45);
+    f.flight=Number.isFinite(row[10])?clamp(row[10]/1000,0,1.6):0
+   }
    f.used=!!row[8];f.owner=row[9];f.root.setEnabled(!f.used);
    if(f.kind==='croissant'&&Number.isInteger(row[10])&&row[10]>=0&&row[10]<=3)croissantBites(f,row[10])
    if(f.liquid&&Number.isInteger(row[10])&&row[10]>=0&&row[10]<=1000){
@@ -2930,6 +3050,9 @@ function listen(ch){
    const a=npcs.find(n=>n.id===row[0])||(players.includes(row[0])&&getPlayer(row[0]))
    if(!a)continue
    follow(a,row.slice(1));if(first&&a.goal){a.root.position.copyFrom(a.goal.p);a.root.rotationQuaternion.copyFrom(a.goal.q)}if(a!==local)a.yaw=row[8]
+   a.netBitePhase=Number.isFinite(row[24])?row[24]/1000:0;
+   if(Number.isFinite(row[25])&&a.lastNetBite!==row[25]&&a.lastNetBite!==undefined)noteBite(a);
+   a.lastNetBite=row[25];
    a.vx=row[9];a.vz=row[10];a.hard=!!row[11];a.seat=pieces[row[12]]||null;a.pose=a.seat?'sit':'stand';a.hold=row[13];a.busy=!!row[16];a.use=['read','drink','eat','sweep'].includes(row[17])?row[17]:null;a.sweepTarget=a.use==='sweep'&&Array.isArray(row[20])&&row[20].length===2&&row[20].every(Number.isFinite)?row[20]:null;a.usePose=Number.isFinite(row[18])?clamp(row[18]/1000,0,1):0;a.sipAngle=Number.isFinite(row[19])?clamp(row[19]/1000,-1.4,0):0;a.netJoints=Array.isArray(row[14])&&row[14].length===36&&row[14].every(Number.isFinite)?row[14]:null;
    if(a.seat&&['first','called','visited'].includes(row[21])&&Number.isInteger(row[22])&&row[22]>=0){
     a.waiterChair=a.seat.i;a.waiterVisit=row[21];a.waiterVisitSerial=row[22]
@@ -3984,7 +4107,7 @@ function tickWorld(dt,now){
  for(const f of props){
   const a=f.owner&&actors.find(o=>o.id===f.owner);
   if(a&&!f.used)heldVisual(f,a);
-  if(f.liquid)coffeeUpdate(f,dt);else if(f.openPaper)paperOpen(f,!!a&&a.use==='read')
+  if(f.liquid)coffeeUpdate(f,dt);else if(f.openPaper)pagesTick(f,a,dt)
  }
  if(!online||!start||now-lastNet<112)return
  if(host===id&&!authority())return
@@ -3992,11 +4115,11 @@ function tickWorld(dt,now){
  if(host!==id){send('drive',{by:id,x:local.wishX,z:local.wishZ,yaw:local.yaw});return}
  const full=forceFullFrame||seq%15===0,objects=[]
  for(const f of things){
-  const row=[f.i,...pack(f),+!!f.used,f.owner||null];if(f.liquid)row.push(Math.round(f.liquid.fill*1000),Math.round(f.liquid.drunk*1000));else if(f.kind==='croissant')row.push(f.bites||0);const str=row.join(',')
+  const row=[f.i,...pack(f),+!!f.used,f.owner||null];if(f.liquid)row.push(Math.round(f.liquid.fill*1000),Math.round(f.liquid.drunk*1000));else if(f.kind==='croissant')row.push(f.bites||0);else if(f.openPaper)row.push(Math.round((f.flight||0)*1000));const str=row.join(',')
   if(full||str!==f.prev){objects.push(row);f.prev=str}
  }
  forceFullFrame=false
- send('frame',{by:id,start,seq:++seq,full,objects,clientStreet:customerStreetState(npcs.find(a=>!a.waiter)),birds:birdFrame(),kitchenDoor:Math.round(kitchenDoor.angle*1000),customerOrdered:npcs.some(a=>!a.waiter&&a.customerOrdered),customerOrderTable:npcs.find(a=>!a.waiter)?.customerOrderTable??null,customerOrderRemaining:Math.max(0,Math.min(120,(npcs.find(a=>!a.waiter)?.customerOrderUntil||0)-elapsed)),voicesAt:Date.now(),voices:drainVoices(),service:service?{...service,available:service.phase==='offer'?availableOrderMask():0,offerReady:service.phase==='offer'&&physicalOffer(orderCustomer(),npcs.find(n=>n.waiter)),remaining:Math.max(0,service.until-elapsed),age:Math.max(0,elapsed-service.since)}:null,actors:allPeople().map(a=>[a.id,...pack(a),a.yaw,a.vx,a.vz,+!!a.hard,a.seat?.i??-1,a.hold,a.links?a.parts.flatMap(l=>(l.rotationQuaternion||originQ()).asArray().map(n=>+n.toFixed(3))):null,+!!a.settled,+!!a.pulledBy,a.use||null,Math.round((a.usePose||0)*1000),Math.round((a.sipAngle||0)*1000),a.use==='sweep'?a.sweepTarget:null,waiterVisitState(a),a.waiterVisitSerial||0,!!a.waiterGreeted])})
+ send('frame',{by:id,start,seq:++seq,full,objects,clientStreet:customerStreetState(npcs.find(a=>!a.waiter)),birds:birdFrame(),kitchenDoor:Math.round(kitchenDoor.angle*1000),customerOrdered:npcs.some(a=>!a.waiter&&a.customerOrdered),customerOrderTable:npcs.find(a=>!a.waiter)?.customerOrderTable??null,customerOrderRemaining:Math.max(0,Math.min(120,(npcs.find(a=>!a.waiter)?.customerOrderUntil||0)-elapsed)),voicesAt:Date.now(),voices:drainVoices(),service:service?{...service,available:service.phase==='offer'?availableOrderMask():0,offerReady:service.phase==='offer'&&physicalOffer(orderCustomer(),npcs.find(n=>n.waiter)),remaining:Math.max(0,service.until-elapsed),age:Math.max(0,elapsed-service.since)}:null,actors:allPeople().map(a=>[a.id,...pack(a),a.yaw,a.vx,a.vz,+!!a.hard,a.seat?.i??-1,a.hold,a.links?a.parts.flatMap(l=>(l.rotationQuaternion||originQ()).asArray().map(n=>+n.toFixed(3))):null,+!!a.settled,+!!a.pulledBy,a.use||null,Math.round((a.usePose||0)*1000),Math.round((a.sipAngle||0)*1000),a.use==='sweep'?a.sweepTarget:null,waiterVisitState(a),a.waiterVisitSerial||0,!!a.waiterGreeted,a.use==='eat'?Math.round(((elapsed-a.useStart)%1.85)*1000):0,a.biteAt==null?null:Math.round(a.biteAt*1000)])})
 }
 
 function reset(){worldSave=null;espressoStream.setEnabled(false);$('serviceActions').hidden=true;cancelInput();clearSelection();focus=null;lastView=0;moveId=null;joy={x:0,y:0};fingers.clear();angle=camYaw=0;elevation=pitch=.27;resetRoom();spawned=false;remote.forEach(a=>a.root.dispose());remote.clear();start=0;forceFullFrame=false;lastNet=0;lastState=0}

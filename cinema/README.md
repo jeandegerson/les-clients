@@ -24,3 +24,22 @@ Each shot needs at, eye and aim. Supply optional to and pan for smooth camera tr
 regular.json uses the indecisive actor, which looks for a nearby unused seat, waits after sitting, and abandons blocked approaches. Automatic camera cuts follow this customer every three seconds. Both policies are local rules. No paid services or model credentials are needed.
 
 For a separate agent, import capture and export from render.py. Supply capture(plan,540,frames,1,13,decide=policy) with a temporary Path and a scripted plan. Every half-second policy(state) can examine position, reachable objects, seats, offers, held items and world coordinates. Return None to continue, or a dictionary like {"action":["grab","chair7"]}. An optional "shot" carries the same camera fields without "at". Each override replaces remaining cues on that channel. Use export(report,frames,output_path) before deleting the frames. The engine runs offline while policy thinks.
+
+## Cinema-driven development
+
+Start with the situation the film should depict. Write down what must actually happen in gameplay. Add a named subject, seed and requirements to the scene. Each requirement counts frames within a half-open interval in seconds. For example, the reading spread in old-news.json must exceed 90 percent for at least 45 frames. Missing signals fail. Add measurements to sample() in director.js for new interactions. The rehearsal and final take must both pass. A successful command alone cannot satisfy the checks.
+
+```sh
+python cinema/render.py cinema/old-news.json --rehearse
+python cinema/render.py cinema/just-a-bite.json --width 540 --out films/breakfast.mp4
+```
+
+Use produce.py for an optional development loop. It accepts a trusted local coding agent as the final argument, `--developer /path/to/agent [arguments]`. The agent must accept a brief on standard input and edit the current checkout. Use a clean development checkout with your usual agent sandbox and no publishing credentials. Without this option, the runner reports missing capabilities and stops. The example below runs without an external developer.
+
+```sh
+python cinema/produce.py cinema/old-news.json --brief 'Read the paper twice, then let it flutter to the pavement' --out films/news.mp4
+```
+
+For a new scene, the developer writes a recipe first. For a failed rehearsal the runner supplies diagnostics and requests permanent game mechanics. It retries at most twice by default and runs npm test after development. A change to existing requirements, seed or subject stops the cycle for review. No hosted coding service, recurring schedule or Instagram token is configured here.
+
+Before releasing a film, inspect the close-ups and the final mix. The checks can verify joint motion, timing, item state and landing. They cannot judge whether a gesture looks convincing. Paper leaves share a collision body and have individual visual flex. Facial deformation uses the loaded human skin rig. The emergency primitive fallback lacks facial skinning.

@@ -14,5 +14,7 @@ const assert=require('node:assert/strict'),game=require('./harness.cjs');
  const handError=run(`(()=>{const f=${paper};const center=f.root.position.add(V(0,.025,-.145).applyRotationQuaternion(f.root.rotationQuaternion));return B.Vector3.Distance(center,B.Vector3.Center(handPoint(local,0,false),handPoint(local,1,false)))})()`);
  assert(handError<1e-5,'rendered newspaper spread is anchored between the two palms');
  run('act(local,"stopRead");tickWorld(.033,performance.now());act(local,"drop")');assert(run(paper+'.rb&&!'+paper+'.owner&&!'+paper+'.openPaper.isEnabled()'));
+ const flight=run(`(()=>{const f=${paper};let flutter=0;for(let i=0;i<100;i++){tickWorld(1/30,performance.now());if(f.flight>0&&f.openPaper.isEnabled())flutter++}return {flutter,settled:!f.flight&&!f.openPaper.isEnabled()&&f.folded.every(m=>m.isEnabled())}})()`);
+ assert(flight.flutter>5&&flight.settled,"released pages must flutter and come to rest");
  console.log('PASS hand-mounted handle, detached saucer, moving carrier, two-handed spread and restored dynamic bodies');
 })().catch(e=>{console.error(e);process.exit(1)})
