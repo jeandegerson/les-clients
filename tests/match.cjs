@@ -36,4 +36,8 @@ h.go('action()')
 await advanceBoth(9)
 assert.ok(!h.d.local.pulledBy&&!g.go('held'))
 console.log('PASS guest pulled host and host broke free')
+h.go("(()=>{const p=props[0];releaseBody(p);p.root.position.set(.5,1.3,-1.6);makeItemBody(p)})()")
+await advanceBoth(22)
+assert.ok(h.d.props[0].used&&g.d.props[0].used&&!g.d.props[0].root.isEnabled())
+console.log('PASS broken cup replicated')
 a.element('leave').onclick();b.element('leave').onclick();console.log('PASS two real game clients entered the same match and replicated avatars');process.exit(0)})().catch(e=>{console.error(e);process.exit(1)});
