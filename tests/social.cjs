@@ -17,8 +17,8 @@ const assert=require('node:assert/strict'),game=require('./harness.cjs');
  run('act(local,"drop");act(local,"stand")');assert.equal(run('local.seat'),null);assert(!run('props.some(p=>p.owner===local.id)'));
  run('(()=>{const f=props.find(p=>p.kind==="paper");releaseBody(f);f.root.position.set(local.x+.3,local.root.position.y+1,local.z);makeItemBody(f);act(local,"grab",f)})()');
  run('contextualActions()');assert.equal(g.element('useAction').textContent,'Read');g.element('useAction').onclick();assert.equal(run('local.use'),'read');
- run('tickWorld(.033,performance.now());contextualActions()');assert(run('held.openPaper.isEnabled()'));assert.equal(g.element('readingSheet').hidden,false);
- run('local.wishX=.6;simulate(timestep);tickWorld(.033,performance.now());contextualActions()');assert.equal(run('local.use'),null);assert(!run('held.openPaper.isEnabled()'));assert.equal(g.element('readingSheet').hidden,true);
+ run('tickWorld(.033,performance.now());contextualActions()');assert(run('held.openPaper.isEnabled()'));
+ run('local.wishX=.6;simulate(timestep);tickWorld(.033,performance.now());contextualActions()');assert.equal(run('local.use'),null);assert(!run('held.openPaper.isEnabled()'));
  // A guest sees the host's consumed volume without treating a sip as a puddle.
  run("(()=>{host='host';id='guest';start=1;players=['host','guest'];received=-1;const handlers={};listen({on(type,filter,cb){handlers[filter.event]=cb}});globalThis.socialFrame=(seq,fill,drunk,by='host')=>{const f=props.find(p=>p.kind==='coffee');handlers.frame({payload:{by,start:1,seq,objects:[[f.i,...pack(f),0,null,fill,drunk]],actors:[]}})}})()");
  run("(()=>{const f=props.find(p=>p.kind==='coffee');coffeeReset(f);for(const d of coffeeEffects)d.mesh.dispose();coffeeEffects.length=0})()");
