@@ -7,7 +7,7 @@ const game=require('./harness.cjs'),assert=require('node:assert/strict')
  const a=await game(),run=a.go
  a.element('enter').onclick();a.tick()
  assert.equal(a.d.state.room,'CAFE');assert.ok(a.d.state.playing);assert.ok(a.element('menu').hidden)
- assert.equal(a.d.npcs.length,3);assert.equal(a.d.tables.length,5);assert.equal(a.d.chairs.length,10)
+ assert.equal(a.d.npcs.length,2);assert.equal(a.d.tables.length,5);assert.equal(a.d.chairs.length,10)
  assert.equal((a.element('tasks').innerHTML.match(/○/g)||[]).length,3)
  run('for(let i=0;i<120;i++)simulate(timestep)')
  assert.ok(a.d.props[0].root.position.y>.91)

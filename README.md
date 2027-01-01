@@ -1,4 +1,4 @@
-# We Are Still Alive — v0.10
+# We Are Still Alive — v0.11
 A mobile-first, low-poly Parisian café physics comedy. No names or player badges appear in the 3D scene. Built with Babylon.js and Supabase Realtime; hosted on GitHub Pages.
 
 ## Play
@@ -18,7 +18,7 @@ Arms swing with the stride and reach forward near obstacles. Small objects follo
 
 ## Café behaviour
 
-Two customers and one waiter share the same physics as players. Customers take breaks, look for open chairs and react to disturbances. The waiter checks on falls and tries to return dropped service items to the bar. Characters steer around nearby obstacles and can get stuck in clutter. Camera obstruction is estimated with segment tests against architectural bounds. Intervening groups fade without changing the orbit.
+One customer and one waiter share the same physics as players. Customers take breaks, look for open chairs and react to disturbances. The waiter checks on falls and tries to return dropped service items to the bar. Characters steer around nearby obstacles and can get stuck in clutter. Camera obstruction is estimated with segment tests against architectural bounds. Only intervening masonry walls and their architectural framing fade; counters, furniture, awnings, vegetation and fixtures remain opaque. The orbit is unchanged.
 
 ## Physics and rooms
 
@@ -26,7 +26,16 @@ Havok runs at 60 fixed steps per simulated second, limited to three substeps per
 
 Each player and NPC has ten dynamic bodies joined by nine limited joints throughout play. The chair stays independent. Seated NPCs use real chair contact. Joint motors follow walking and sitting targets and yield to collisions. A hard impact releases the motors, then the controller helps the torso rise and waits for a supported upright stance before restoring control. Obstacles can prevent recovery. The host streams joint rotations throughout play. The active bodies increase CPU use on the room host. The hand controller guides objects with damped velocity.
 
-One room host runs the simulation. Other players send movement and actions and interpolate replicated poses. Dynamic objects use quantized changes and periodic full updates. A host change can lose momentum. Closing or suspending the host tab can interrupt play. Rooms use public Supabase Realtime channels and rely on cooperative clients. The renamed v0.10 café uses a separate Realtime channel from earlier builds. The first visitor can interact while waiting in the shared café; the existing match reset synchronizes the room when a second visitor joins.
+One room host runs the simulation. Other players send movement and actions and interpolate replicated poses. Dynamic objects use quantized changes and periodic full updates. A host change can lose momentum. Closing or suspending the host tab can interrupt play. Rooms use public Supabase Realtime channels and rely on cooperative clients. The renamed v0.11 café uses a separate Realtime channel from earlier builds. The first visitor can interact while waiting in the shared café; the existing match reset synchronizes the room when a second visitor joins.
+
+## Sound
+Recorded city ambience and muted café chatter blend with indoor/outdoor position.
+Actual footstep, chair scrape, ceramic contact, pottery break and thud recordings
+play in response to movement and impacts with distance attenuation and stereo
+placement. The browser loads and unlocks sound on the Enter the café gesture;
+it stops sounds when leaving or hiding the tab. All recordings are bundled
+locally (approximately 220 KB), without synthesized effects or music.
+See [audio recording credits and licenses](audio/CREDITS.md).
 
 ## Verification
 
