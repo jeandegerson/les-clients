@@ -1,4 +1,4 @@
-# We Are Still Alive — v0.28
+# We Are Still Alive — v0.29
 A mobile-first, low-poly Parisian café physical simulation. No names or player badges appear in the 3D scene. Built with Babylon.js and Supabase Realtime; hosted on GitHub Pages.
 
 ## Play
@@ -144,3 +144,14 @@ Calling the waiter triggers a brief left-hand raise and wave with appropriate bo
 The NPC customer now evaluates his current table, real nearby food/coffee/newspapers and available stock instead of being permanently marked as served after one order. He can relocate and order or resume ordinary activities after an appropriate pause, and leaves the final stock item for human customers. Chairs displaced away from all tables are reconsidered rather than becoming permanent idle seats.
 
 New regressions: cup geometry and physics, seated call gesture, NPC relocation and service continuity while standing or re-seating. The additional isolated live test is `npm run test:order-continuity-match`. No world reset or schema migration is required; the optional NPC visit fields remain compatible with older snapshots.
+
+
+### v0.29 — an inhabited street
+
+Four individually dressed, proportioned pedestrians walk along the actual near-curb and opposite pavements at varied speeds and intervals. The curb and pavements extend coherently past the café. Their shared room-time routes are decorative beyond the accessible collision boundary; each is a compact, roughly 1,100–1,230 triangle skinned mesh with a contact shadow, culled by distance, and requires no additional Havok ragdoll or subscription. The mobile frame/pixel budget and no-ambient-audio policy are unchanged.
+
+The existing regular customer is a physical café visitor: after spending several minutes at a table and finishing current activities, he walks out using real movement and navigation. His exterior walk continues with the very same character beyond the playable pavement, followed by a brief absence, visible return and ordinary physical re-seating and service. Quiet chairs are stabilized only while he sits and immediately wake on genuine external contact. There is still only one physical customer and one waiter.
+
+Pigeons seek real dropped croissants on the terrace; they retreat from approaching people, peck portions gradually and consume the existing pastry rather than spawning new food. Their compact pose/mode fields ride on the existing multiplayer frame so all participants see the same feeding. Customer visit/absence timings are saved as optional fields in the existing snapshot; world time pauses when nobody is present. No database migration or reset is needed.
+
+Verification: `tests/street-life.cjs` covers a physical departure and return, actual table service, pedestrian render budget, real consumed pastry and saved exterior/absence state. `npm run test:street-match` exercises the same real shared food and visitor state through host handoff and complete reconnection in an isolated diagnostic room.

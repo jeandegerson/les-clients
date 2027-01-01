@@ -234,7 +234,11 @@ function rearSegment(x,w){
 // Split the street slab around the cellar footprint, not through it.
 box('street',0,-.10,-5.8,44,.18,26.4,'road');box('street',0,-.10,15.625,44,.18,6.75,'road');
 for(const x of [-13.5,13.5])box('street',x,-.10,9.875,17,.18,4.75,'road');
-box('sidewalk',0,.01,-2.7,18,.12,6.6,'paving');box('cafe tile',0,.08,3.85,10,.10,7.2,'tile');
+box('sidewalk',0,.01,-2.7,18,.12,6.6,'paving');
+box('continuous Paris pavement curb',0,.008,-6.40,44,.12,.80,'paving');
+for(const x of [-15.5,15.5])box('pavement continuing down the street',x,.01,-5.25,13,.12,1.50,'paving');
+box('limestone curb edge',0,-.006,-6.82,44,.13,.16,'trim');
+box('cafe tile',0,.08,3.85,10,.10,7.2,'tile');
 rearSegment(-3.43,3.14);rearSegment(3.04,3.92);
 box('salon opening lintel',-.39,2.95,7.5,2.94,.90,.22,'innerstone').cameraScreen='rear';
 for(const x of [-1.86,1.08]){box('salon opening timber jamb',x,1.33,7.49,.115,2.60,.31,'oak').cameraScreen='rear';box('salon jamb base',x,.22,7.49,.19,.32,.35,'darkwood').cameraScreen='rear'}
@@ -1359,7 +1363,8 @@ function pose(a,dt){if(a.links||a.netJoints){ragPose(a,dt);return}if(!playing)a.
 function clamp(n,a,b){return Math.max(a,Math.min(b,n))}
 function dist(x,z,a){return Math.hypot(x-a.x,z-a.z)}
 const pieces=[...tables,...chairs],things=[...pieces,...props], Q=B.Quaternion, M=B.PhysicsMotionType
-const people=()=>[local,...npcs,...remote.values()]
+const allPeople=()=>[local,...npcs,...remote.values()]
+const people=()=>npcs[0]?.streetMode?allPeople().filter(a=>!a.streetMode):allPeople()
 const authority=()=>!worldSave?(!host||host===id):host===id&&worldSave.lease> Date.now()
 const here=(x,z,y=.13)=>V(x,levelFloor(x,z,y)+.001,z)
 let hk,world,ready=false,ownerSim=false,accum=0,seq=0,received=-1,elapsed=0
@@ -1510,8 +1515,8 @@ function resetRoom(){
  cafeAudio?.clearMotion();voiceQueue.length=voicePending.length=0;voiceSerial=0;lastRoomVoice=-10;wetSoundAt=-1000;wetTake=0;service=null;cleanJob=null;servedAt.clear();waitingSince.clear();
  for(const s of fragments)s.shard.dispose();fragments.length=0
  for(const d of coffeeEffects)d.mesh.dispose();coffeeEffects.length=0
- for(const a of people()){
-  releaseBody(a);a.freeUntil=0;a.busy=false;a.hard=false;a.seat=null;a.pose='stand';a.grip=null;a.pulledBy=null;a.hold=null;a.use=null;a.usePose=0;a.useStart=0;a.hit=0;a.lastShock=-1;a.jx=a.jz=a.stagger=a.noSit=a.inX=a.inZ=0;a.netJoints=null;for(const n of a.parts)n.rotationQuaternion=null;a.wishX=a.wishZ=0;a.goal=null;a.serviceReach=null;a.servicePath=null;a.sweepTarget=null;a.lastSweep=-1;a.furnitureTask=null;a.furnitureRetry=0;a.voiceMemory=null;a.splashMemory=null;a.customerOrdered=false;a.customerOrderTable=null;a.customerOrderUntil=0;a.waiterVisit=null;a.waiterChair=-1;a.waiterVisitSerial=0;a.waiterGreeted=false;a.callGesture=null
+ for(const a of allPeople()){
+  releaseBody(a);a.streetMode=null;a.streetSide=0;a.streetWait=0;a.streetLeaving=false;a.streetLeaveAt=190;a.streetExitSince=0;a.streetStandUntil=0;a.streetEntryGrace=0;a.streetArrival=false;a.freeUntil=0;a.busy=false;a.hard=false;a.seat=null;a.pose='stand';a.grip=null;a.pulledBy=null;a.hold=null;a.use=null;a.usePose=0;a.useStart=0;a.hit=0;a.lastShock=-1;a.jx=a.jz=a.stagger=a.noSit=a.inX=a.inZ=0;a.netJoints=null;for(const n of a.parts)n.rotationQuaternion=null;a.wishX=a.wishZ=0;a.goal=null;a.serviceReach=null;a.servicePath=null;a.sweepTarget=null;a.lastSweep=-1;a.furnitureTask=null;a.furnitureRetry=0;a.voiceMemory=null;a.splashMemory=null;a.customerOrdered=false;a.customerOrderTable=null;a.customerOrderUntil=0;a.waiterVisit=null;a.waiterChair=-1;a.waiterVisitSerial=0;a.waiterGreeted=false;a.callGesture=null
   a.root.rotationQuaternion=originQ()
  }
  held=null;accum=elapsed=seq=0;received=-1;ownerSim=false
@@ -1521,7 +1526,7 @@ function resetRoom(){
   f.tidyRetry=0;f.replaceAt=0;f.lastVoiceTip=-10;f.down=f.used=false;f.owner=f.goal=f.delivered=null;f.root.setEnabled(true);f.drinking=f.sipContact=false;f.sipRemaining=0;f.lastCarry=null;f.holdVelocity=null;paperOpen(f,false);coffeeReset(f);croissantBites(f,0)
   if(f.i<15){f.x=f.home.x;f.z=f.home.z}
  }
- npcs.forEach((a,i)=>{[a.x,a.z]=spots[i];a.mind=null;if(!a.waiter){a.seat=chairs[0];a.pose='sit'}})
+ npcs.forEach((a,i)=>{[a.x,a.z]=spots[i];a.root.setEnabled(true);a.root.position.set(a.x,a.z<.2?.07:.13,a.z);a.mind=null;if(!a.waiter){a.seat=chairs[0];a.pose='sit'}});resetPigeonNetwork()
 }
 function syncAuthority(){
  const run=authority()
@@ -1532,12 +1537,19 @@ function syncAuthority(){
  for(const d of coffeeEffects){d.reactive=false;d.reactionVolume=0}
  for(const f of props)if(f.liquid){f.liquid.reactionBudget=0;f.liquid.reactionAt=-10}
  for(const f of things){releaseBody(f);if(run&&!f.used&&!f.owner)makeItemBody(f)}
- for(const a of people()){releaseBody(a);if(run){endUse(a);a.usePose=0}}
+ for(const a of allPeople()){releaseBody(a);if(run){endUse(a);a.usePose=0}}
+ if(run)resetPigeonNetwork(true)
  if(run)for(const f of props)f.drinking=f.sipContact=false
 }
 function sit(a,c){
  if(a.noSit>elapsed||!c||c.down||people().some(other=>other.seat===c)||Math.abs(c.root.position.y-a.root.position.y)>.65||dist(a.x,a.z,c)>1.35)return
- a.seat=c;a.pose='sit';a.sitStart=elapsed;a.settled=false;a.chairTouch=-1;newWaiterVisit(a,c)
+ a.seat=c;a.pose='sit';a.sitStart=elapsed;a.settled=false;a.chairTouch=-1;newWaiterVisit(a,c);
+ // An undisturbed chair supports the customer's controlled sit instead of
+ // skating under his shins. Same wake-on-contact mechanism as occupied
+ // chairs; an actual push, grab or approaching player wakes it immediately.
+ if(a.streetArrival&&c.rb&&c.rb.getLinearVelocity().lengthSquared()<.02&&c.rb.getAngularVelocity().lengthSquared()<.05&&typeof hk.setActivationControl==='function'&&!restingThreat(c,people().filter(p=>p!==a),furnitureCenter(c),.92)){
+  c.rb.setLinearVelocity(V());c.rb.setAngularVelocity(V());hk.setActivationControl(c.rb,B.PhysicsActivationControl.ALWAYS_INACTIVE);c.restLocked=true
+ }
 }
 function canSit(a,c){
  return !a.hard&&!a.grip&&!a.pulledBy&&!a.busy&&!a.hold?.startsWith("person:")&&!a.hold?.startsWith("piece:")&&a.noSit<=elapsed&&chairs.includes(c)&&!c.down&&!c.pulledBy&&!c.owner&&Math.abs(c.root.position.y-a.root.position.y)<.65&&dist(a.x,a.z,c)<=1.35&&!people().some(other=>other.seat===c)
@@ -2065,18 +2077,19 @@ function drive(a,dt){
    const back=offset.z<-.12&&Math.abs(offset.x)<.48&&!a.settled
    const side=offset.x<0?-1:1
    const target=V(back?side*.59:0,0,back?0:.012+clamp((Math.abs(offset.x)-.06)*.8,0,.245)).applyRotationQuaternion(cq)
-   const gain=a.settled?1.25:Math.min(4.4,.92/Math.max(.01,d));
+   const arriving=a.streetArrival&&!a.settled;
+   const gain=a.settled?1.25:arriving?Math.min(2.6,.58/Math.max(.01,d)):Math.min(4.4,.92/Math.max(.01,d));
    const ex=c.x+target.x-hip.x,ez=c.z+target.z-hip.z;
    const error=Math.hypot(ex,ez);
    const correction=a.settled?Math.max(0,(error-.035)/Math.max(.001,error)):1;
    dx=ex*gain*correction;dz=ez*gain*correction
-   weight=clamp((.93-d)*3.3,0,1)
+   weight=arriving?clamp((.62-d)*2.6,0,1):clamp((.93-d)*3.3,0,1)
    if(!a.settled&&Math.abs(Math.sin((q.toEulerAngles().y-a.yaw)/2))>.16){dx=dz=0}
    if(!a.settled&&d<.19&&Math.abs(offset.y-.62)<.07&&elapsed-a.chairTouch<.13){
     a.settled=true
 
    }
-   if(!a.settled&&elapsed-a.sitStart>4){stand(a);c=null;weight=0}
+   if(!a.settled&&elapsed-a.sitStart>(arriving?7:4)){stand(a);c=null;weight=0}
   }
  }
  intent(a,dx,dz,v,dt)
@@ -2619,7 +2632,7 @@ function objectLowest(f){
 const restLinear=V(),restAngular=V(),restZero=V();
 function quietSeatedSupport(f,actors){
  if(f.kind==='broom'||f.down)return false;
- return actors.some(a=>a.seat&&a.settled&&!a.hard&&!a.grip&&!a.pulledBy&&
+ return actors.some(a=>a.seat&&(a.settled||a.streetArrival&&a.seat===f)&&!a.hard&&!a.grip&&!a.pulledBy&&
   Math.hypot(a.wishX||0,a.wishZ||0)<.08&&(a.seat===f||f.table&&dist(f.x,f.z,a.seat)<1.4))
 }
 function restingThreat(f,actors,center,radius){
@@ -2682,6 +2695,7 @@ function stabilizeRest(f,actors,dt){
 }
 function simulate(dt){
  elapsed+=dt
+ clientStreetStep(dt);
  const actors=people();
  stepKitchenDoor(actors,dt);wakeSeatedFurniture(actors);
  for(const a of actors)drive(a,dt)
@@ -2740,7 +2754,7 @@ function cafeSnapshot(){
  });
  // Persist settled physical mess. Mid-air effects and actor identities are
  // transient; held items retain their actual last position but not ownership.
- return {version:1,objects,npcs:npcs.map(a=>({id:a.id,x:a.x,z:a.z,yaw:a.yaw,seat:a.seat?.i??-1,customerOrdered:!!a.customerOrdered,customerOrderTable:a.customerOrderTable??null,customerOrderRemaining:Math.max(0,Math.min(120,(a.customerOrderUntil||0)-elapsed))})),
+ return {version:1,objects,npcs:npcs.map(a=>({id:a.id,x:a.x,z:a.z,yaw:a.yaw,seat:a.seat?.i??-1,customerOrdered:!!a.customerOrdered,customerOrderTable:a.customerOrderTable??null,customerOrderRemaining:Math.max(0,Math.min(120,(a.customerOrderUntil||0)-elapsed)),street:a.waiter?undefined:customerStreetState(a)})),
   puddles:coffeeEffects.filter(d=>d.puddle&&d.life>0).slice(0,36).map(d=>({p:vectorRow(d.mesh.position),size:d.size,volume:d.volume,life:d.life,support:d.support?saveKey(d.support):null,local:d.local?vectorRow(d.local):null,diameter:d.mesh.scaling.x})),
   chips:fragments.filter(d=>d.still&&d.life>0).slice(0,56).map(d=>({p:vectorRow(d.shard.position),size:vectorRow(d.shard.scaling),yaw:d.shard.rotation.y,life:d.life,material:d.shard.material.name}))
  }
@@ -2773,13 +2787,16 @@ function restoreCafeWorld(state){
   const shard=box('chip',p.x,p.y,p.z,v.x,v.y,v.z,d.material,null,V(0,Number(d.yaw)||0,0),false);
   fragments.push({shard,still:true,floor:p.y-.012,v:V(),life:clamp(Number(d.life)||1,1,120)})
  }
- held=null;for(const a of people()){a.hold=null;endUse(a)}
+ held=null;for(const a of allPeople()){a.hold=null;endUse(a)}
  for(const row of Array.isArray(state.npcs)?state.npcs.slice(0,4):[]){
   const a=npcs.find(n=>n.id===row?.id);
   if(!a)continue;
   a.customerOrdered=row.customerOrdered===true;
   a.customerOrderTable=Number.isInteger(row.customerOrderTable)&&tables.some(t=>t.i===row.customerOrderTable)?row.customerOrderTable:null;
   a.customerOrderUntil=elapsed+clamp(Number(row.customerOrderRemaining)||0,0,120);
+  if(restoreStreetState(a,row))continue;
+  if(!a.waiter){a.streetMode=null;a.streetLeaving=!!row.street?.leaving;a.streetArrival=!!row.street?.arriving;a.streetSide=[1,-1].includes(row.street?.side)?row.street.side:0;a.streetExitSince=elapsed;
+   a.streetLeaveAt=elapsed+clamp(Number.isFinite(row.street?.next)?row.street.next:190,0,280);a.root.setEnabled(true)}
   if(![row.x,row.z,row.yaw].every(Number.isFinite)||!pass(row.x,row.z))continue;
   a.x=row.x;a.z=row.z;a.yaw=row.yaw;a.seat=null;a.pose='stand';a.mind=null;
   const chair=chairs.find(c=>c.i===row.seat);
@@ -2921,6 +2938,15 @@ function listen(ch){
    
    
   }
+  const street=npcs.find(n=>!n.waiter);
+  if(street&&p.clientStreet){
+   const s=p.clientStreet,mode=['outbound','away','inbound'].includes(s.mode)?s.mode:null;
+   street.streetMode=mode;street.streetSide=[1,-1].includes(s.side)?s.side:0;street.streetWait=elapsed+clamp(Number(s.wait)||0,0,45);
+   street.streetLeaveAt=elapsed+clamp(Number(s.next)||0,0,280);street.streetLeaving=!mode&&!!s.leaving;street.streetArrival=!mode&&!!s.arriving;
+   street.root.setEnabled(mode!=='away');if(mode){street.seat=null;street.netJoints=null;street.pose='stand'}
+   if(p.customerOrdered===false){street.customerOrdered=false;street.customerOrderTable=null;street.customerOrderUntil=0}
+  }
+  if(Array.isArray(p.birds))receiveBirdFrame(p.birds,first);
   if(p.customerOrdered===true){const customer=npcs.find(n=>!n.waiter);if(customer){customer.customerOrdered=true;if(Number.isInteger(p.customerOrderTable)&&tables.some(t=>t.i===p.customerOrderTable)){customer.customerOrderTable=p.customerOrderTable;customer.customerOrderUntil=elapsed+clamp(Number(p.customerOrderRemaining)||0,0,120)}}}
   if(p.service&&typeof p.service.customer==='string'&&Number.isInteger(p.service.chair)&&Number.isInteger(p.service.table)&&['approach','offer','stock','machine','positionCup','brew','deliver','place'].includes(p.service.phase)){
    service={...p.service,until:elapsed+clamp(Number(p.service.remaining)||0,0,90),since:elapsed-clamp(Number(p.service.age)||0,0,90)}
@@ -3576,7 +3602,7 @@ function customerTableItems(a,t){
  })
 }
 function customerNeedsOrder(a){
- if(a.waiter||!a.id.startsWith('npc')||!a.seat||!a.settled||a.hard||a.hold||a.use)return 0;
+ if(a.waiter||a.streetLeaving||a.streetMode||!a.id.startsWith('npc')||!a.seat||!a.settled||a.hard||a.hold||a.use)return 0;
  const m=customerState(a);
  const table=tableOfChair(a.seat);
  if(!table||elapsed<m.orderAfter||(a.customerOrderTable===table.i&&elapsed<(a.customerOrderUntil||0)))return 0;
@@ -3593,22 +3619,100 @@ function customerNeedsOrder(a){
  if(props.filter(f=>stockReady(f,CROISSANT_ORDER)).length>1)mask|=2;
  return mask
 }
+const STREET_EXIT_X=4.61,STREET_EXIT_Z=-5.02,STREET_FAR_X=21.0;
+function customerStreetState(a){
+ return {mode:a.streetMode||null,side:a.streetSide||0,wait:Math.max(0,Math.min(45,(a.streetWait||0)-elapsed)),
+  next:Math.max(0,Math.min(280,(a.streetLeaveAt||190)-elapsed)),leaving:!!a.streetLeaving,arriving:!!a.streetArrival}
+}
+function restoreStreetState(a,row){
+ if(a.waiter)return false;
+ const s=row.street;
+ if(!s||!['outbound','away','inbound'].includes(s.mode)||![1,-1].includes(s.side)||![row.x,row.z,row.yaw].every(Number.isFinite)||
+  row.x*s.side<STREET_EXIT_X-.45||Math.abs(row.x)>STREET_FAR_X+.25||Math.abs(row.z-STREET_EXIT_Z)>.65)return false;
+ releaseBody(a);a.streetMode=s.mode;a.streetSide=s.side;a.streetWait=elapsed+clamp(Number(s.wait)||0,0,45);
+ a.streetLeaveAt=elapsed+clamp(Number(s.next)||0,0,280);a.streetLeaving=false;
+ a.x=row.x;a.z=row.z;a.yaw=row.yaw;a.root.position.set(a.x,.071,a.z);a.root.rotationQuaternion=Q.RotationYawPitchRoll(a.yaw,0,0);
+ a.root.setEnabled(s.mode!=='away');a.seat=null;a.pose='stand';a.hold=null;a.mind=null;a.netJoints=null;return true
+}
+function beginStreetDeparture(a,side){
+ if(a.hold||a.grip||a.pulledBy||a.hard||a.seat||service?.customer===a.id)return false;
+ releaseBody(a);a.streetMode='outbound';a.streetSide=side;a.streetLeaving=false;a.streetArrival=false;a.streetExitSince=0;a.netJoints=null;
+ a.x=a.root.position.x;a.z=a.root.position.z;a.yaw=side*Math.PI/2;
+ a.root.rotationQuaternion=Q.RotationYawPitchRoll(a.yaw,0,0);a.root.position.y=.071;a.wishX=a.wishZ=0;a.vx=side*.95;a.vz=0;
+ return true
+}
+function clientStreetStep(dt){
+ const a=npcs.find(n=>!n.waiter);if(!a?.streetMode)return;
+ const side=a.streetSide;
+ if(a.streetMode==='away'){
+  if(elapsed<a.streetWait)return;
+  a.streetMode='inbound';a.root.setEnabled(true);a.x=side*STREET_FAR_X;a.z=STREET_EXIT_Z;a.root.position.set(a.x,.071,a.z)
+ }
+ const outbound=a.streetMode==='outbound',goal=side*(outbound?STREET_FAR_X:STREET_EXIT_X),dx=goal-a.x,dz=STREET_EXIT_Z-a.z;
+ // The regular customer's walk is continuous through the boundary. The
+ // exterior leg uses this same character, without another physics body.
+ const d=Math.hypot(dx,dz),v=.98;
+ if(d<.055){
+  if(outbound){a.streetMode='away';a.streetWait=elapsed+24+(Math.abs(side*13+Math.round(elapsed))%12);a.vx=a.vz=0;a.root.setEnabled(false)}
+  else {
+   // Do not materialize inside someone standing at the entrance.
+   if(people().some(o=>o!==a&&Math.hypot(o.x-goal,o.z-STREET_EXIT_Z)<.70)){a.vx=a.vz=0;return}
+   a.streetMode=null;a.streetLeaving=false;a.streetExitSince=0;a.streetEntryGrace=elapsed+1.15;a.streetArrival=true;
+   a.x=goal;a.z=STREET_EXIT_Z;a.root.position.set(a.x,.071,a.z);a.yaw=-side*Math.PI/2;a.root.setEnabled(true);
+   a.customerOrdered=false;a.customerOrderTable=null;a.customerOrderUntil=0;a.streetLeaveAt=elapsed+185+(Math.round(elapsed)%45);
+   a.mind=null;a.seat=null;a.pose='stand';a.goal=null;a.vx=a.vz=a.wishX=a.wishZ=0;a.netJoints=null
+  }
+  return
+ }
+ const pace=Math.min(v,d/dt);a.vx=dx/d*pace;a.vz=dz/d*pace;a.x+=a.vx*dt;a.z+=a.vz*dt;a.yaw=Math.atan2(a.vx,a.vz);
+ a.root.position.set(a.x,.071,a.z);a.root.rotationQuaternion=Q.RotationYawPitchRoll(a.yaw,0,0)
+}
+function clientVisit(a,mind){
+ if(a.streetMode)return true;
+ if(a.streetEntryGrace>elapsed){a.wishX=-a.streetSide*.68;a.wishZ=.14;a.yaw=Math.atan2(a.wishX,a.wishZ);return true}
+ if(!a.streetLeaveAt)a.streetLeaveAt=elapsed+190;
+ if(!a.streetLeaving&&elapsed<a.streetLeaveAt)return false;
+ // Finish the genuine drink, meal or paper first. Never discard a
+ // possession or leave during an outstanding order.
+ if(a.hold||a.use||a.hard||a.grip||a.pulledBy||service?.customer===a.id)return false;
+ if(!a.streetLeaving){
+  a.streetLeaving=true;a.streetSide=a.x<0?-1:1;a.streetExitSince=elapsed;a.streetStandUntil=elapsed+(a.seat?1.12:.15);stand(a);a.servicePath=null;
+ }
+ if(a.seat)stand(a);
+ mind.mode='street departure';
+ if(elapsed<(a.streetStandUntil||0)){a.wishX=a.wishZ=0;return true}
+ const side=a.streetSide,x=side*STREET_EXIT_X,z=STREET_EXIT_Z;
+ // Reach the open bit of pavement before turning along the curb. This
+ // avoids passing through the terrace's decorative planters.
+ if(a.z> -4.54&&elapsed-a.streetExitSince<=30){serviceWalk(a,side*2.6,-4.83,.68,.18);return true}
+ if(serviceWalk(a,x,z,.72,.11)&&Math.hypot(a.x-x,a.z-z)<.17){
+  if(!people().some(o=>o!==a&&!o.id.startsWith('npc')&&dist(a.x,a.z,o)<.75))beginStreetDeparture(a,side);
+  return true
+ }
+ // A chaotic pile of tables may make one exit impassable. Try the other
+ // side rather than pushing through it or vanishing.
+ if(elapsed-a.streetExitSince>30){a.streetSide=-side;a.streetExitSince=elapsed;a.servicePath=null}
+ return true
+}
 function calmCustomer(a,mind){
+ if(clientVisit(a,mind))return;
+
  const m=customerState(a);
  a.wishX=a.wishZ=0;
  if(!a.seat){
   a.serviceReach=null;m.placing=null;m.place=null;m.placeSince=null;m.reading=false;if(a.use)endUse(a);
   if(elapsed<m.seatRetry)return;
   const vacant=c=>!c.down&&!c.pulledBy&&(m.avoid.get(c)||0)<=elapsed&&tableOfChair(c)&&!people().some(o=>o!==a&&(o.seat===c||!o.id.startsWith('npc')&&dist(c.x,c.z,o)<.73));
+  if(a.streetArrival&&m.triedSeat){m.avoid.set(m.triedSeat,elapsed+35);m.triedSeat=null;m.chair=null;m.arrivalGoal=null;m.arrivalReady=0}
   if(!m.chair||!vacant(m.chair)){
    m.chair=chairs.filter(vacant).sort((l,r)=>dist(a.x,a.z,l)-dist(a.x,a.z,r))[0];
-   m.seatSearchSince=elapsed;a.servicePath=null
+   m.seatSearchSince=elapsed;a.servicePath=null;m.arrivalGoal=null;m.arrivalReady=0
   }
   const c=m.chair;if(!c){m.seatRetry=elapsed+3;return}
   mind.mode='seat';
-  if(dist(a.x,a.z,c)<1.10&&canSit(a,c)){sit(a,c);m.next=elapsed+3;return}
-  const q=c.root.rotationQuaternion,options=[V(-.65,0,-.39),V(.65,0,-.39),V(0,0,-.83)];
-  let goal=null,best=Infinity;
+  if(!a.streetArrival&&dist(a.x,a.z,c)<1.10&&canSit(a,c)){sit(a,c);m.next=elapsed+3;return}
+  const q=c.root.rotationQuaternion,options=a.streetArrival?[V(-.67,0,.10),V(.67,0,.10),V(-.67,0,-.17),V(.67,0,-.17)]:[V(-.65,0,-.39),V(.65,0,-.39),V(0,0,-.83)];
+  let goal=a.streetArrival&&m.arrivalGoal&&servicePass(m.arrivalGoal.x,m.arrivalGoal.z,a)?m.arrivalGoal:null,best=goal?-1:Infinity;
   for(const v of options){
    const p=c.root.position.add(v.applyRotationQuaternion(q)),d=dist(a.x,a.z,p);
    if(servicePass(p.x,p.z,a)&&d<best){best=d;goal=p}
@@ -3616,13 +3720,23 @@ function calmCustomer(a,mind){
   if(!goal||elapsed-(m.seatSearchSince??elapsed)>28){m.avoid.set(c,elapsed+35);m.chair=null;m.seatRetry=elapsed+2;return}
   // Follow the existing obstacle-aware grid; never deliberately push through
   // furniture when a route is obstructed. A failed path simply waits/retries.
-  if(serviceWalk(a,goal.x,goal.z,.61,.22)&&canSit(a,c)){sit(a,c);m.next=elapsed+3}
+  if(a.streetArrival){
+   m.arrivalGoal=goal;
+   if(serviceWalk(a,goal.x,goal.z,.56,.18)){
+    a.wishX=a.wishZ=0;a.yaw=c.root.rotationQuaternion.toEulerAngles().y;
+    m.arrivalReady||=elapsed+.50;
+    if(elapsed>=m.arrivalReady&&Math.hypot(a.vx||0,a.vz||0)<.22&&canSit(a,c)){
+     sit(a,c);m.triedSeat=c;m.next=elapsed+3;m.arrivalReady=0
+    }
+   } else m.arrivalReady=0;
+  }else if(serviceWalk(a,goal.x,goal.z,.61,.22)&&canSit(a,c)){sit(a,c);m.next=elapsed+3}
   return
  }
  mind.mode='rest';
  // Let the physical chair settle before reaching for objects. A service
  // already in progress has priority over picking up another object.
  if(!a.settled)return;
+ if(a.streetArrival){a.streetArrival=false;m.triedSeat=null;m.arrivalGoal=null;m.arrivalReady=0}
  const t=tableOfChair(a.seat);
  if(!t){
   // A displaced chair with no nearby table is not a useful café seat.
@@ -3701,6 +3815,7 @@ function calmCustomer(a,mind){
  m.next=elapsed+2.0
 }
 function think(a,i){
+ if(a.streetMode)return;
  const mind=a.mind??={next:0,until:elapsed+9+i*7,route:0,seen:new Map(),mode:'rest'}
  if(a.hard){if(a.waiter){cancelCleaning(a);cancelFurnitureTask(a)}a.serviceReach=null;mind.mode='fallen';mind.next=0;a.wishX=a.wishZ=0;return}
  if(elapsed<mind.next)return
@@ -3816,13 +3931,13 @@ function tickWorld(dt,now){
  }else{
   const k=1-Math.exp(-dt*17);setDoorPose(kitchenDoor.angle+(kitchenDoor.target-kitchenDoor.angle)*k);
   for(const f of things){smooth(f,k);if(f.i<15)locate(f)}
-  for(const a of people()){smooth(a,k);const hip=a.root.position.add(V(0,.88,0).applyRotationQuaternion(a.root.rotationQuaternion));a.x=hip.x;a.z=hip.z}
+  for(const a of allPeople()){smooth(a,k);const hip=a.root.position.add(V(0,.88,0).applyRotationQuaternion(a.root.rotationQuaternion));a.x=hip.x;a.z=hip.z}
  }
  espressoStream.setEnabled(service?.phase==='brew'&&!npcs.find(n=>n.waiter)?.hard);
  updateChips(dt);coffeeEffectsTick(dt)
  const actors=people();
  for(const f of pieces)f.shade.position.set(f.x,levelFloor(f.x,f.z,f.root.position.y)+.007,f.z)
- for(const a of actors)pose(a,dt)
+ for(const a of allPeople())if(a.root.isEnabled())pose(a,dt)
  for(const f of props){
   const a=f.owner&&actors.find(o=>o.id===f.owner);
   if(a&&!f.used)heldVisual(f,a);
@@ -3838,7 +3953,7 @@ function tickWorld(dt,now){
   if(full||str!==f.prev){objects.push(row);f.prev=str}
  }
  forceFullFrame=false
- send('frame',{by:id,start,seq:++seq,full,objects,kitchenDoor:Math.round(kitchenDoor.angle*1000),customerOrdered:npcs.some(a=>!a.waiter&&a.customerOrdered),customerOrderTable:npcs.find(a=>!a.waiter)?.customerOrderTable??null,customerOrderRemaining:Math.max(0,Math.min(120,(npcs.find(a=>!a.waiter)?.customerOrderUntil||0)-elapsed)),voicesAt:Date.now(),voices:drainVoices(),service:service?{...service,available:service.phase==='offer'?availableOrderMask():0,offerReady:service.phase==='offer'&&physicalOffer(orderCustomer(),npcs.find(n=>n.waiter)),remaining:Math.max(0,service.until-elapsed),age:Math.max(0,elapsed-service.since)}:null,actors:people().map(a=>[a.id,...pack(a),a.yaw,a.vx,a.vz,+!!a.hard,a.seat?.i??-1,a.hold,a.links?a.parts.flatMap(l=>(l.rotationQuaternion||originQ()).asArray().map(n=>+n.toFixed(3))):null,+!!a.settled,+!!a.pulledBy,a.use||null,Math.round((a.usePose||0)*1000),Math.round((a.sipAngle||0)*1000),a.use==='sweep'?a.sweepTarget:null,waiterVisitState(a),a.waiterVisitSerial||0,!!a.waiterGreeted])})
+ send('frame',{by:id,start,seq:++seq,full,objects,clientStreet:customerStreetState(npcs.find(a=>!a.waiter)),birds:birdFrame(),kitchenDoor:Math.round(kitchenDoor.angle*1000),customerOrdered:npcs.some(a=>!a.waiter&&a.customerOrdered),customerOrderTable:npcs.find(a=>!a.waiter)?.customerOrderTable??null,customerOrderRemaining:Math.max(0,Math.min(120,(npcs.find(a=>!a.waiter)?.customerOrderUntil||0)-elapsed)),voicesAt:Date.now(),voices:drainVoices(),service:service?{...service,available:service.phase==='offer'?availableOrderMask():0,offerReady:service.phase==='offer'&&physicalOffer(orderCustomer(),npcs.find(n=>n.waiter)),remaining:Math.max(0,service.until-elapsed),age:Math.max(0,elapsed-service.since)}:null,actors:allPeople().map(a=>[a.id,...pack(a),a.yaw,a.vx,a.vz,+!!a.hard,a.seat?.i??-1,a.hold,a.links?a.parts.flatMap(l=>(l.rotationQuaternion||originQ()).asArray().map(n=>+n.toFixed(3))):null,+!!a.settled,+!!a.pulledBy,a.use||null,Math.round((a.usePose||0)*1000),Math.round((a.sipAngle||0)*1000),a.use==='sweep'?a.sweepTarget:null,waiterVisitState(a),a.waiterVisitSerial||0,!!a.waiterGreeted])})
 }
 
 function reset(){worldSave=null;espressoStream.setEnabled(false);$('serviceActions').hidden=true;cancelInput();clearSelection();focus=null;lastView=0;moveId=null;joy={x:0,y:0};fingers.clear();angle=camYaw=0;elevation=pitch=.27;resetRoom();spawned=false;remote.forEach(a=>a.root.dispose());remote.clear();start=0;forceFullFrame=false;lastNet=0;lastState=0}
@@ -4029,8 +4144,96 @@ window.addEventListener('keydown',e=>{
 })
 window.addEventListener('keyup',e=>delete keys[e.code])
 window.addEventListener('blur',cancelInput)
-// A small flock is cosmetic, local to each client: no physics bodies, network
-// messages, audio or interaction targets. Six vertex-coloured mesh batches per bird.
+// Street traffic remains beyond the accessible physics boundary. To keep
+// mobile heat low, each walker is one skinned, vertex-coloured mesh, shared
+// animations, a single contact shadow, and no physics body or subscription.
+const streetWalkers=[];
+function makeStreetWalker(i,palette){
+ const root=new B.TransformNode('street pedestrian '+i,scene),body=new B.TransformNode('street torso',scene);body.parent=root;
+ const head=new B.TransformNode('street neck',scene);head.parent=body;head.position.set(0,1.53,0);
+ const arms=[],fore=[],legs=[],shins=[];
+ for(const side of [-1,1]){
+  let arm=new B.TransformNode('street shoulder',scene);arm.parent=body;arm.position.set(side*.218,1.38,0);arms.push(arm);
+  let f=new B.TransformNode('street elbow',scene);f.parent=arm;f.position.y=-.34;fore.push(f);
+  let leg=new B.TransformNode('street hip',scene);leg.parent=body;leg.position.set(side*.104,.87,0);legs.push(leg);
+  let shin=new B.TransformNode('street knee',scene);shin.parent=leg;shin.position.y=-.37;shins.push(shin)
+ }
+ const skeleton=new B.Skeleton('pavement rig '+i,'pavement'+i,scene),base=new B.Bone('body',skeleton,null,B.Matrix.Identity(),null,null,0);
+ const nodes=[head,...arms,...fore,...legs,...shins],parents=[0,0,0,2,3,0,0,6,7],bones=[base],origins=[V()];
+ for(let j=0;j<nodes.length;j++){
+  const n=nodes[j],parent=parents[j];const bone=new B.Bone(n.name+j,skeleton,bones[parent],B.Matrix.Translation(n.position.x,n.position.y,n.position.z),null,null,j+1);
+  bones.push(bone);bone.linkTransformNode(n);origins.push(origins[parent].add(n.position))
+ }
+ const pos=[],uv=[],idx=[],cols=[],bi=[],bw=[];
+ function loft(bone,rings,n,tint,offset=V()){
+  const start=pos.length/3,o=origins[bone].add(offset),c=color(tint);
+  for(let j=0;j<rings.length;j++){
+   const [y,rx,rz,cz=0,cx=0]=rings[j];
+   for(let k=0;k<n;k++){let t=k*2*Math.PI/n,shade=.88+.12*Math.sin(t+.7)+.025*j;pos.push(o.x+cx+rx*Math.cos(t),o.y+y,o.z+cz+rz*Math.sin(t));uv.push(k/n,j/(rings.length-1));cols.push(Math.min(1,c.r*shade),Math.min(1,c.g*shade),Math.min(1,c.b*shade),1);bi.push(bone,0,0,0);bw.push(1,0,0,0)}
+  }
+  for(let j=0;j<rings.length-1;j++)for(let k=0;k<n;k++){let a=start+j*n+k,b=start+j*n+(k+1)%n,c=a+n,d=b+n;idx.push(a,b,c,b,d,c)}
+  for(const [r,rev] of [[0,true],[rings.length-1,false]])for(let k=1;k<n-1;k++){const a=start+r*n;idx.push(...(rev?[a,a+k+1,a+k]:[a,a+k,a+k+1]))}
+ }
+ const {coat,pants,skin,hair,scarf,bag,hat,skirt}=palette;
+ // Adult proportions and distinct coat hems, fitted shoulders, small heads.
+ loft(0,[[skirt?.58:.81,.164,.113],[.88,.166,.118],[1.07,.151,.116],[1.28,.188,.139],[1.405,.204,.113],[1.47,.11,.077]],10,coat);
+ if(skirt)loft(0,[[.46,.206,.134],[.57,.198,.13],[.82,.154,.11],[.89,.144,.10]],10,pants);
+ loft(0,[[1.44,.064,.056],[1.56,.060,.054]],8,skin);
+ loft(0,[[1.42,.096,.081],[1.47,.1,.091],[1.5,.072,.065]],8,scarf||coat);
+ loft(1,[[.008,.053,.057],[.06,.081,.078],[.13,.107,.101],[.198,.112,.105],[.258,.093,.093],[.294,.05,.062]],12,skin);
+ loft(1,[[.155,.116,.105,-.016],[.225,.12,.112,-.012],[.282,.101,.09,-.009],[.309,.06,.053]],10,hair);
+ if(hat)loft(1,[[.249,.118,.111],[.268,.144,.126],[.303,.126,.111],[.324,.09,.085]],10,hat);
+ loft(1,[[.117,.018,.017,.115],[.158,.021,.02,.135],[.181,.01,.012,.116]],6,skin);
+ for(let j=0;j<2;j++){
+  loft(2+j,[[-.35,.057,.059],[-.24,.064,.065],[-.055,.076,.077],[.036,.044,.045]],8,coat);
+  loft(4+j,[[-.183,.045,.044],[-.09,.053,.054],[.025,.058,.059]],8,coat);
+  loft(4+j,[[-.272,.034,.019],[-.238,.043,.025],[-.182,.031,.032]],8,skin);
+  loft(6+j,[[-.37,.076,.075],[-.24,.082,.085],[-.08,.091,.099],[.025,.093,.1]],8,pants);
+  loft(8+j,[[-.392,.061,.067],[-.32,.073,.076],[-.09,.083,.089],[.022,.073,.076]],8,pants);
+  loft(8+j,[[-.482,.075,.134,.044],[-.43,.077,.13,.044],[-.37,.062,.081,.01]],8,'#343233')
+ }
+ if(bag){
+  loft(0,[[.64,.035,.089,0,.24],[.70,.065,.123,0,.245],[.94,.069,.119,0,.245],[.98,.04,.093,0,.24]],8,bag);
+  loft(0,[[.94,.014,.027,.094,.238],[1.21,.012,.019,.109,.196],[1.42,.016,.024,.069,.168]],6,bag)
+ }
+ const mesh=new B.Mesh('tailored street walker',scene),norm=[];B.VertexData.ComputeNormals(pos,idx,norm);
+ const data=new B.VertexData();Object.assign(data,{positions:pos,normals:norm,uvs:uv,indices:idx,colors:cols,matricesIndices:bi,matricesWeights:bw});data.applyToMesh(mesh);
+ mesh.parent=body;mesh.skeleton=skeleton;mesh.numBoneInfluencers=1;mesh.computeBonesUsingShaders=true;mesh.material=mats.vertex;mesh.isPickable=false;
+ skeleton.computeAbsoluteMatrices(true);root.scaling.setAll(palette.height);const shade=shadow(0,0,.65,.49);
+ const walker={root,body,head,arms,fore,legs,shins,mesh,shade,palette};streetWalkers.push(walker);root.setEnabled(false);shade.setEnabled(false);return walker
+}
+const streetPatterns=[
+ {coat:'#33445a',pants:'#686968',skin:'#c1a183',hair:'#302724',scarf:'#dad5c9',bag:'#e0ceaa',height:1.0,lane:-6.13,dir:1,speed:1.01,phase:17.5,pause:7},
+ {coat:'#9a775c',pants:'#45413e',skin:'#bf9b79',hair:'#625a51',hat:'#534a40',height:.97,lane:-6.58,dir:-1,speed:.83,phase:18,pause:12},
+ {coat:'#745452',pants:'#433f41',skin:'#c7aa91',hair:'#42362c',scarf:'#b2a28f',skirt:true,bag:'#7d594a',height:.94,lane:-12.42,dir:1,speed:.88,phase:19,pause:10},
+ {coat:'#58604c',pants:'#4f4e4b',skin:'#a98162',hair:'#292825',height:1.02,lane:-11.90,dir:-1,speed:1.12,phase:12,pause:9}
+];
+for(let i=0;i<streetPatterns.length;i++)makeStreetWalker(i,streetPatterns[i]);
+function streetRoute(p,time){
+ const span=42,walkDuration=span/p.speed,phase=(Math.max(0,time)+p.phase)%(walkDuration+p.pause);
+ if(phase>walkDuration)return null;
+ const x=p.dir*(-21+phase*p.speed),z=p.lane+.028*Math.sin(phase*.85);
+ return {x,z,yaw:p.dir*Math.PI/2,phase,speed:p.speed}
+}
+function tickStreetWalkers(time){
+ const eye=camera.position;
+ for(const w of streetWalkers){
+  const p=streetRoute(w.palette,time),visible=!!p&&Math.hypot(p.x-eye.x,p.z-eye.z)<(mobileLight?14.5:22);
+  w.root.setEnabled(visible);w.shade.setEnabled(visible);if(!visible)continue;
+  w.root.position.set(p.x,.071,p.z);w.root.rotation.y=p.yaw;w.shade.position.set(p.x,.077,p.z);
+  const gait=p.phase*2*Math.PI*(.82+p.speed*.24),s=Math.sin(gait),c=Math.cos(gait),amp=p.speed*.49;
+  w.body.rotation.z=.017*c;w.body.rotation.x=.022;
+  w.head.rotation.y=.12*Math.sin(p.phase*.48);
+  for(let j=0;j<2;j++){const sign=j?1:-1,stride=s*sign;w.legs[j].rotation.x=stride*amp;w.shins[j].rotation.x=Math.max(0,-stride)*.62;
+   w.arms[j].rotation.x=-stride*amp*.76;w.arms[j].rotation.z=sign*.08;w.fore[j].rotation.x=-.18-Math.max(0,stride)*.25}
+  // Plant the lowest sole on the pavement instead of bobbing both feet in the air.
+  const sole=j=>{const a=w.legs[j].rotation.x,b=a+w.shins[j].rotation.x;return .87-.37*Math.cos(a)-.482*Math.cos(b)-.044*Math.sin(b)};
+  w.body.position.y=.004-Math.min(sole(0),sole(1));
+ }
+}
+function hideStreetWalkers(){for(const w of streetWalkers){w.root.setEnabled(false);w.shade.setEnabled(false)}}
+// Three low-poly birds on the terrace. Their few compact movement/feeding
+// fields ride on the same existing host frame, with no extra writes.
 const pigeons=[];
 let pigeonSeed=2079;
 function birdRandom(){pigeonSeed=(Math.imul(pigeonSeed,1664525)+1013904223)>>>0;return pigeonSeed/4294967296}
@@ -4155,7 +4358,51 @@ function birdRoute(b,desired,distance){
  }
  return null
 }
+let hasBirdFrame=false;
+const birdModes=['idle','walk','peck','flutter','seek','feed'];
+function birdFrame(){return pigeons.map(b=>[...b.root.position.asArray().map(n=>Math.round(n*1000)),Math.round(b.yaw*1000),birdModes.indexOf(b.mode),Math.round(b.time*1000),Math.round((b.speed||0)*1000),Math.round((b.gait%(Math.PI*2))*1000)])}
+function receiveBirdFrame(rows,first=false){
+ if(rows.length!==pigeons.length)return;
+ if(!rows.every(r=>Array.isArray(r)&&r.length===8&&r.every(Number.isFinite)&&Math.abs(r[0])<8500&&r[1]>=0&&r[1]<1500&&r[2]>-5600&&r[2]<-650&&r[4]>=0&&r[4]<birdModes.length))return;
+ hasBirdFrame=true;
+ for(let i=0;i<pigeons.length;i++){
+  const b=pigeons[i],r=rows[i];b.net={p:V(r[0]/1000,r[1]/1000,r[2]/1000),yaw:r[3]/1000,mode:birdModes[r[4]],time:r[5]/1000,speed:r[6]/1000,gait:r[7]/1000};
+  if(first){b.root.position.copyFrom(b.net.p);b.yaw=b.net.yaw}
+ }
+}
+function resetPigeonNetwork(promoted=false){
+ hasBirdFrame=false;for(const b of pigeons){b.net=null;b.foodTarget=null;b.feedTimer=0;if(promoted){b.mode='idle';b.root.position.y=.07;b.time=.8}}
+}
+function birdFood(f){
+ if(!f||f.kind!=='croissant'||f.used||f.owner||!f.rb||(f.bites||0)>=3)return false;
+ const p=f.root.position;return p.y<.26&&p.y>-.10&&p.z<-.72&&p.z> -5.46&&Math.abs(p.x)<5.0&&f.rb.getLinearVelocity().lengthSquared()<.12
+}
+function nearestBirdFood(b){
+ let best=null,d=3.1;
+ for(const f of props){if(!birdFood(f)||pigeons.some(o=>o!==b&&o.foodTarget===f))continue;const p=f.root.position,r=dist(b.root.position.x,b.root.position.z,p);if(r<d){d=r;best=f}}
+ return best
+}
+function pigeonBite(b,f){
+ if(!ownerSim||!authority()||!birdFood(f))return;
+ croissantBites(f,(f.bites||0)+1);
+ if(f.bites>=3){releaseBody(f);f.used=true;f.replaceAt=0;f.delivered=null;f.root.setEnabled(false);b.foodTarget=null;b.mode='idle';b.time=.65}
+}
+function poseBird(b,dt){
+ const p=b.root.position;b.root.rotation.y=b.yaw;
+ const isFlutter=b.mode==='flutter',t=isFlutter?clamp(1-b.time/1.22,0,1):0,headBob=(b.mode==='walk'||b.mode==='seek')?.022*Math.sin(b.gait*2):0;
+ const flap=isFlutter?Math.sin(t*Math.PI)*(.48+Math.sin(t*25*Math.PI)*.57):0,pitch=isFlutter?-.10*Math.cos(t*Math.PI):0;
+ b.peck+=((b.mode==='peck'||b.mode==='feed'?1:0)-b.peck)*Math.min(1,dt*8);
+ const dip=b.peck*Math.max(0,Math.cos(b.time*8))*.95;
+ b.body.rotation.x=pitch+dip*.18;b.head.rotation.x=dip;b.head.position.z=.087+headBob+.04*dip;b.head.position.y=.206-.10*dip;
+ b.body.position.y=-.024+.006*Math.abs(Math.sin(b.gait))*Math.min(1,b.speed*3);
+ for(let i=0;i<2;i++){const sign=i===0?-1:1;b.wings[i].rotation.z=sign*(-.12+flap*2.15);b.legs[i].rotation.x=isFlutter?.65:Math.sin(b.gait+Math.PI*i)*Math.min(.65,b.speed*1.6)}
+}
 function tickPigeons(dt){
+ if(!authority()&&hasBirdFrame){
+  for(const b of pigeons){if(!b.net)continue;const n=b.net,k=1-Math.exp(-dt*13);B.Vector3.LerpToRef(b.root.position,n.p,k,b.root.position);b.yaw+=Math.atan2(Math.sin(n.yaw-b.yaw),Math.cos(n.yaw-b.yaw))*k;b.mode=n.mode;b.time=n.time;b.speed=n.speed;b.gait+=Math.atan2(Math.sin(n.gait-b.gait),Math.cos(n.gait-b.gait))*k;poseBird(b,dt)}
+  return
+ }
+
  for(const b of pigeons){
   const p=b.root.position;
   b.time-=dt;
@@ -4169,8 +4416,18 @@ function tickPigeons(dt){
    if(threat){
     const route=birdRoute(b,Math.atan2(p.x-threat.x,p.z-threat.z),1.6);
     if(route){
-     b.mode='flutter';b.time=1.22;b.turn=route[0];b.fromX=p.x;b.fromZ=p.z;b.toX=route[1];b.toZ=route[2];b.speed=0
-    }
+     b.mode='flutter';b.foodTarget=null;b.feedTimer=0;b.time=1.22;b.turn=route[0];b.fromX=p.x;b.fromZ=p.z;b.toX=route[1];b.toZ=route[2];b.speed=0
+    }else{b.mode='idle';b.speed=0;b.foodTarget=null;b.time=.6}
+   }
+  }
+  if(!threat&&b.mode!=='flutter'){
+   if(!birdFood(b.foodTarget))b.foodTarget=null;
+   if(!b.foodTarget&&b.time<=.25&&authority())b.foodTarget=nearestBirdFood(b);
+   if(b.foodTarget){
+    const f=b.foodTarget,dx=f.root.position.x-p.x,dz=f.root.position.z-p.z,d=Math.hypot(dx,dz);
+    if(d<.29){if(b.mode!=='feed'||b.time<=0)b.time=1.5;b.mode='feed';b.turn=Math.atan2(dx,dz);b.speed=0;b.feedTimer=(b.feedTimer||0)+dt;if(b.feedTimer>1.55){b.feedTimer=0;pigeonBite(b,f)}}
+    else {const route=birdRoute(b,Math.atan2(dx,dz),Math.min(.62,Math.max(.13,d-.20)));
+     if(route){b.mode='seek';b.turn=route[0];b.time=.8;b.feedTimer=0}else{b.foodTarget=null;b.time=.35;b.mode='idle'}}
    }
   }
   if(b.time<=0){
@@ -4184,45 +4441,32 @@ function tickPigeons(dt){
   }
   b.yaw+=Math.atan2(Math.sin(b.turn-b.yaw),Math.cos(b.turn-b.yaw))*Math.min(1,dt*7);
   b.root.rotation.y=b.yaw;
-  let pitch=0,headBob=0,flap=0;
   if(b.mode==='flutter'){
    const t=clamp(1-b.time/1.22,0,1);
    p.x=b.fromX+(b.toX-b.fromX)*t;p.z=b.fromZ+(b.toZ-b.fromZ)*t;
    p.y=.07+.83*Math.sin(t*Math.PI);
-   flap=Math.sin(t*Math.PI)*(.48+Math.sin(t*25*Math.PI)*.57);pitch=-.10*Math.cos(t*Math.PI);
   }else{
    p.y=.07;
-   b.speed+=(b.mode==='walk'?.44-b.speed:-b.speed)*Math.min(1,dt*9);
-   if(b.mode==='walk'){
+   b.speed+=(b.mode==='walk'||b.mode==='seek'?.44-b.speed:-b.speed)*Math.min(1,dt*9);
+   if(b.mode==='walk'||b.mode==='seek'){
     const nx=p.x+Math.sin(b.yaw)*b.speed*dt,nz=p.z+Math.cos(b.yaw)*b.speed*dt;
-    if(birdClear(nx,nz,b)){p.x=nx;p.z=nz;b.gait+=dt*12;headBob=.022*Math.sin(b.gait*2)}
+    if(birdClear(nx,nz,b)){p.x=nx;p.z=nz;b.gait+=dt*12}
     else{b.mode='idle';b.time=.25;b.speed=0}
    }
   }
-  b.peck+=(b.mode==='peck'?1-b.peck:-b.peck)*Math.min(1,dt*8);
-  const dip=b.peck*Math.max(0,Math.cos(b.time*8))*.95;
-  b.body.rotation.x=pitch+dip*.18;
-  b.head.rotation.x=dip;
-  b.head.position.z=.087+headBob+.04*dip;
-  b.head.position.y=.206-.10*dip;
-  b.body.position.y=-.024+.006*Math.abs(Math.sin(b.gait))*Math.min(1,b.speed*3);
-  for(let i=0;i<2;i++){
-   const sign=i===0?-1:1;
-   b.wings[i].rotation.z=sign*(-.12+flap*2.15);
-   b.legs[i].rotation.x=b.mode==='flutter'?.65:Math.sin(b.gait+Math.PI*i)*Math.min(.65,b.speed*1.6)
-  }
+  poseBird(b,dt);
  }
 }
 function updateOnlineCount(){const n=players.length;setText('onlineCount',n+' '+(n===1?'player':'players')+' online')}
 function setText(id,text){const el=$(id);if(el.textContent!==text)el.textContent=text}
-function update(dt,now){if(!playing){camera.fov=PORTRAIT_FOV;fadeScreens(null,0);camera.position.set(4.7,1.8,-7.4);camera.setTarget(V(-1.2,1.6,.1));for(let a of npcs)pose(a,dt);return}
+function update(dt,now){if(!playing){hideStreetWalkers();camera.fov=PORTRAIT_FOV;fadeScreens(null,0);camera.position.set(4.7,1.8,-7.4);camera.setTarget(V(-1.2,1.6,.1));for(let a of npcs)pose(a,dt);return}
 {let x=joy.x+(keys.KeyD||keys.ArrowRight?1:0)-(keys.KeyA||keys.ArrowLeft?1:0),z=-joy.y+(keys.KeyW||keys.ArrowUp?1:0)-(keys.KeyS||keys.ArrowDown?1:0),l=Math.max(1,Math.hypot(x,z));x/=l;z/=l;let dx=x*Math.cos(angle)+z*Math.sin(angle),dz=z*Math.cos(angle)-x*Math.sin(angle);local.wishX=dx*2.2;local.wishZ=dz*2.2;if(Math.hypot(dx,dz)>.13)local.yaw=Math.atan2(dx,dz)
 tickWorld(dt,now)
 contextualActions()
 }
 
 tickPigeons(dt);
-orbit(lastView?Math.min(.14,(now-lastView)/1000):dt);lastView=now
+orbit(lastView?Math.min(.14,(now-lastView)/1000):dt);lastView=now;tickStreetWalkers(start?Math.max(0,(Date.now()-start)/1000):elapsed)
 cafeAudio?.update(now,local,people(),things,angle)
 
 }
