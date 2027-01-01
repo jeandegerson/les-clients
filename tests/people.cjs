@@ -21,7 +21,7 @@ async function main(){
     loose||=a.links?.length===9
     hit||=!!a.hard
    }
-   return {tilt,shift,loose,hit,recovered:!a.hard&&!a.links,seats:npcs.filter(n=>n.seat).length}
+   return {tilt,shift,loose,hit,recovered:!a.hard&&a.links.length===9,seats:npcs.filter(n=>n.seat).length}
   })()`)
   const falls=['direct','head-on','seated'].includes(mode)
   console.log(mode,result)
