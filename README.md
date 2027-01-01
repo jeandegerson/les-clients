@@ -1,4 +1,4 @@
-# Les Clients — v0.7
+# Les Clients — v0.8
 A mobile-first, low-poly Parisian café physics comedy. No names or player badges appear in the 3D scene. Built with Babylon.js and Supabase Realtime; hosted on GitHub Pages.
 
 ## Play
@@ -10,8 +10,8 @@ Open https://jeandegerson.github.io/les-clients/ on a WebGL-enabled browser. Rot
 
 ## Falling, climbing and breakage
 
-- Keep steering through a tumble. With ground contact, impulses through the torso and forearm let you inch sideways and guide recovery.
-- Approach a stable tabletop, unoccupied chair seat or the bar directly with empty hands and keep moving. An assisted step raises the torso and tucks the legs. The support remains dynamic. Turning away, losing balance or moving furniture can interrupt the step. Side impacts can still shove objects.
+- Keep steering through a tumble. A low body reaches with alternating arms and bends the opposite knee. Grounded movement assistance and joint targets follow the joystick through recovery. Reversing the stick redirects the effort. Releasing it lets balance take over.
+- Approach a clear table, chair seat or the counter directly to step up. Keep pressing into a blockage to reach for moving rims, chair backs or tipped furniture. The controller samples nearby points on the moving bodies and retries when a support slips. Grip and occupied-seat restrictions still apply. Furniture can move away or cause another fall.
 - Espresso cups with saucers and flowerpots break on floor contact above 2 m/s downward speed. Fragments are brief local effects. The room host synchronizes breakage and puts replacements on an available section of the counter after 15 seconds. Deliver espresso onto a terrace table to avoid breaking it.
 
 ## Café behaviour
@@ -24,7 +24,7 @@ Havok runs at 60 fixed steps per simulated second, limited to three substeps per
 
 Each player and NPC has ten dynamic bodies joined by nine limited joints throughout play. The chair stays independent. Seated NPCs use real chair contact. Joint motors follow walking and sitting targets and yield to collisions. A hard impact releases the motors, then the controller helps the torso rise and waits for a supported upright stance before restoring control. Obstacles can prevent recovery. The host streams joint rotations throughout play. The active bodies increase CPU use on the room host and in practice. The hand controller guides objects with damped velocity.
 
-One room host runs the simulation. Other players send movement and actions and interpolate replicated poses. Dynamic objects use quantized changes and periodic full updates. A host change can lose momentum. Closing or suspending the host tab can interrupt play. Rooms use public Supabase Realtime channels and rely on cooperative clients. The v0.7 channel is separate from earlier builds. Solo practice and room warm-up both run local physics.
+One room host runs the simulation. Other players send movement and actions and interpolate replicated poses. Dynamic objects use quantized changes and periodic full updates. A host change can lose momentum. Closing or suspending the host tab can interrupt play. Rooms use public Supabase Realtime channels and rely on cooperative clients. The v0.8 channel is separate from earlier builds. Solo practice and room warm-up both run local physics.
 
 ## Verification
 

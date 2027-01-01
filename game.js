@@ -282,8 +282,15 @@ function buildPerson(a){
   if(e.collidedAgainst===a.seat?.rb)a.chairTouch=elapsed
   if(e.collidedAgainst.transformNode.name==='solid'||e.collidedAgainst===a.seat?.rb||e.point?.y<a.root.position.y+.87)a.support=elapsed
  }
- function listen(b){b.setCollisionCallbackEnabled(true);b.getCollisionObservable().add(contact)}
+ function listen(b,link){
+  b.setCollisionCallbackEnabled(true)
+  b.getCollisionObservable().add(e=>{
+   contact(e)
+   if(link&&(e.collidedAgainst.transformNode.name==='solid'||e.collidedAgainst.furniture))link.touch=elapsed
+  })
+ }
  listen(a.rb)
+ a.intent={x:0,z:0,time:0,phase:0,low:0,blocked:0,attempts:0,effort:0};a.retry=0
  a.climb=null;a.nextStep=0;a.floor=0;a.feet=[{},{}];a.stride=0;a.walk=0;a.links=[]
  const torso={n:a.root,b:a.rb}
  function link(parent,part,shape,mass,angles,rotation){
@@ -294,8 +301,8 @@ function buildPerson(a){
   const limits=[[0,0],[0,0],[0,0],...angles].map(([minLimit,maxLimit],axis)=>({axis,minLimit,maxLimit}))
   const joint=new B.Physics6DoFConstraint({pivotA:pivot,pivotB:V(),axisA:V(1,0,0),axisB:V(1,0,0),perpAxisA:V(0,1,0),perpAxisB:V(0,1,0),collision:false},limits,scene)
   parent.b.addConstraint(b,joint)
-  listen(b)
-  const l={n,b,joint,parent,part}
+  const l={n,b,joint,parent,part,touch:-1}
+  listen(b,l)
   a.links.push(l)
   return l
  }
@@ -370,8 +377,117 @@ function stepLeg(a,l,index,hip,yaw,dx,dz,dt){
  l.b.applyImpulse(impulse,pos)
 }
 
-// Surface tests are in the moving furniture's local frame. Stay off
-// chair backs, occupied seats and furniture that is already tipping.
+// Record how long the player has kept trying to make progress along the
+// same heading. Changing direction invalidates a previous foothold.
+function intent(a,dx,dz,v,dt){
+ const m=a.intent,speed=Math.hypot(dx,dz)
+ const ux=dx/Math.max(.001,speed),uz=dz/Math.max(.001,speed)
+ if(speed<.12||ux*m.x+uz*m.z<.64){
+  m.blocked=m.time=0
+  if(a.climb){a.climb=null;a.nextStep=elapsed}
+ }
+ m.x=ux;m.z=uz;m.effort=Math.min(1,speed/2.2)
+ if(speed<.12){m.effort=0;return}
+ m.time+=dt
+ const advance=v.x*ux+v.z*uz
+ m.blocked=clamp(m.blocked+dt*(advance<speed*.64?1:-1.6),0,.8)
+}
+
+// A reaching hand and opposite bent knee alternate. Contact changes a
+// reach into a pull. In free flight only the joints change orientation.
+function scramble(a,hip,up,alt,v,dt){
+ const m=a.intent
+ const low=clamp(Math.max((.91-up.y)*1.45,(.8-alt)*2.3),0,1)
+ m.low=low
+ if(!m.effort||!a.hard)return
+ m.phase+=dt*(6+3.8*m.effort)
+ const dir=V(m.x,0,m.z),center=hip.add(up.scale(.27))
+ const effort=Math.sqrt(m.effort)
+ const desired=(1.75-.61*low)*m.effort
+ const traction=elapsed-a.support<.14
+ if(traction){
+  const delta=dir.scale(desired).subtract(V(v.x,0,v.z))
+  const force=delta.scale(3.5)
+  if(force.length()>4.1*effort)force.normalize().scaleInPlace(4.1*effort)
+  a.rb.applyImpulse(force,center)
+ }
+ for(let i=0;i<2;i++){
+  const arm=a.links[2+4*i],knee=a.links[7-4*i]
+  const side=i?1:-1,beat=side*Math.sin(m.phase)
+  const stroke=clamp(-beat,0,1)
+  const push=elapsed-arm.touch<.1||elapsed-knee.touch<.1
+  if(!push||!traction)continue
+  const pull=dir.scale(stroke*low*effort*1.45)
+  const planted=elapsed-arm.touch<.1?arm:knee
+  planted.b.applyImpulse(pull.scale(-.62),planted.n.position)
+  a.rb.applyImpulse(pull,center)
+ }
+}
+
+// Sample the actual orientation of the rim, seat, back and feet. These
+// points guide a reach, never a position correction or a new collider.
+const rim=Array.from({length:10},(_,i)=>V(.565*Math.cos(i*Math.PI/5),.77,.565*Math.sin(i*Math.PI/5)))
+rim.push(V(0,.06,0),V(0,.78,0))
+const rails=[]
+for(const x of [-.22,.22])for(const z of [-.20,.20]){
+ rails.push(V(x,.05,z),V(x,.51,z))
+ if(z<0)rails.push(V(x,1.12,z))
+}
+function purchase(f,hip,m){
+ const p=f.root.position,q=f.root.rotationQuaternion
+ let best=-Infinity,point=null
+ for(const probe of f.table?rim:rails){
+  const w=probe.applyRotationQuaternion(q).addInPlace(p)
+  const x=w.x-hip.x,z=w.z-hip.z,along=x*m.x+z*m.z,across=Math.abs(x*m.z-z*m.x)
+  if(along<-.18||along>.94||across>.54||w.y>hip.y+.81||w.y<hip.y-.76)continue
+  const score=w.y-.56*across-.43*Math.abs(along-.29)
+  if(score>best){best=score;point=w}
+ }
+ return point
+}
+function tryScramble(a,hip,ground){
+ const m=a.intent
+ if(!m.effort||m.time<.21||a.seat||a.pulledBy||a.grip||npcs.includes(a))return
+ const step=a.climb
+ if(step&&!step.rough)return
+ if(!step&&(elapsed<a.retry||elapsed-a.support>.18))return
+ let target=null,score=Infinity
+ for(const f of pieces){
+  if(!f.rb||dist(hip.x,hip.z,f)>(f.table?1.62:1.45))continue
+  const point=purchase(f,hip,m)
+  if(!point||point.y<ground+.13)continue
+  const gap=Math.hypot(point.x-hip.x,point.z-hip.z)
+  const moving=f.down||f.pulledBy||f.rb.getLinearVelocity().lengthSquared()>.23||f.rb.getAngularVelocity().lengthSquared()>.62
+  if(!step&&m.blocked<.15&&!(moving&&gap<.64))continue
+  if(!f.table&&people().some(o=>o!==a&&o.seat===f))continue
+  const cost=gap+(step&&step.f===f?-.22:0)
+  if(cost<score){target={f,point};score=cost}
+ }
+ if(!target||step&&elapsed-step.start>.8){
+  if(step){a.climb=null;a.retry=elapsed+.10}
+  return
+ }
+ const {f,point}=target
+ const s=a.climb=step||{rough:true,start:elapsed,base:ground}
+ if(!step){m.attempts++;a.nextStep=elapsed+.22}
+ s.f=f;s.point=point;s.ux=m.x;s.uz=m.z;s.top=point.y
+ s.tuck=clamp((point.y+.87-hip.y)*3,0,1)
+ s.advance=clamp((hip.y-point.y+.2)*1.6,.36,1)
+ // Loading a loose edge can dislodge it, pulling the climber off balance.
+ if(elapsed-a.support<.14&&point.y>hip.y-.68){
+  const arm=a.links[m.attempts%2?2:6]
+  const hand=arm.n.position.add(V(0,-.21,0).applyRotationQuaternion(arm.n.rotationQuaternion))
+  const gap=point.subtract(hand)
+  if(gap.lengthSquared()<.19&&elapsed-arm.touch<.12){
+   const push=V(-m.x,-1.75,-m.z).scale(m.effort)
+   f.rb.applyImpulse(push,point)
+   arm.b.applyImpulse(push.negate(),hand)
+  }
+ }
+}
+
+// A level surface can support a normal step. Less predictable supports
+// go through tryScramble instead, where contact can knock them away.
 const counter={table:false,bar:true,x:2.9,z:6.05}
 function surface(f,x,z,pad=0){
  if(f.bar)return Math.abs(x-f.x)<=1.82+pad&&Math.abs(z-f.z)<=.575+pad?1.41:0
@@ -387,7 +503,7 @@ function surface(f,x,z,pad=0){
 function traverse(a,hip,dx,dz,dt){
  const floor=hip.z<.2?.07:.13,speed=Math.hypot(dx,dz)
  let ground=floor,nearest=null,best=2
- const free=!a.hard&&!a.seat&&!a.grip&&!a.hold&&!a.pulledBy&&!npcs.includes(a)
+ const free=(!a.hard||hip.y>floor+.65&&a.intent.effort>0)&&!a.seat&&!a.grip&&!a.hold&&!a.pulledBy&&!npcs.includes(a)
  const can=free&&speed>.34&&elapsed>a.nextStep&&elapsed-a.support<.14
  for(const f of climbables){
   const x=f.x-hip.x,z=f.z-hip.z,d=Math.hypot(x,z)
@@ -415,7 +531,7 @@ function traverse(a,hip,dx,dz,dt){
   for(const foot of a.feet)foot.goal=foot.prev=null
  }
  const step=a.climb
- if(step){
+ if(step&&!step.rough){
   const t=elapsed-step.start,f=step.f
   if(!free||f.down||f.pulledBy||t>1.02||speed<.18||dx*step.ux+dz*step.uz<0){
    a.climb=null
@@ -431,6 +547,8 @@ function traverse(a,hip,dx,dz,dt){
    }
   }
  }
+ if(a.climb?.rough&&(!a.intent.effort||a.grip||a.pulledBy||a.seat))a.climb=null
+ tryScramble(a,hip,ground)
  return ground
 }
 
@@ -471,6 +589,7 @@ function drive(a,dt){
    if(!a.settled&&elapsed-a.sitStart>3){stand(a);c=null;weight=0}
   }
  }
+ intent(a,dx,dz,v,dt)
  const ground=traverse(a,hip,dx,dz,dt),alt=hip.y-ground,step=a.climb
  a.floor=ground
  if(step){
@@ -480,46 +599,41 @@ function drive(a,dt){
  const age=elapsed-a.hit
  // Re-engage balance only after contact. A fresh impact interrupts the effort.
  if(a.hard){
-  const steerable=elapsed-a.support<.19
-  const control=steerable?clamp(.24+Math.max(0,age-.5)*.42,.24,.78):0
-  dx*=control;dz*=control
-  if(speed>.05&&steerable&&age<1.18){
-   // The shoulder and alternating forearm can still push against the ground.
-   const arm=a.links[Math.sin(elapsed*9)>0?2:6]
-   const impulse=V(dx,0,dz).scale(1.35)
-   b.applyImpulse(impulse,p.add(up.scale(1.17)))
-   arm.b.applyImpulse(impulse.scale(.34),arm.n.position)
-  }
-  if(v.lengthSquared()>10)a.hit=elapsed
+  scramble(a,hip,up,alt,v,dt)
+  const driveScale=1-.48*a.intent.low
+  dx*=driveScale;dz*=driveScale
   if(age>.8&&up.y>.965&&alt>.775&&alt<1.05&&Math.abs(v.y)<.7&&elapsed-a.support<.16)a.readyTime+=dt
   else a.readyTime=0
   if(a.readyTime>.12){a.hard=false;a.lastShock=elapsed;a.jx=a.jz=0}
  }
- const strength=a.hard?clamp((age-.67)*2,0,1):1
+ const m=a.intent,trying=a.hard&&m.effort>0
+ const balance=clamp((age-.67)*2,0,1)
+ const strength=a.hard?(trying?Math.max(.16+.18*m.effort,balance):balance):1
  const supported=elapsed-a.support<.19
  if(strength>0){
   const crouch=a.hard?clamp((1-up.y)*1.6+(.77-alt),0,1):0
   const rate=(a.stagger>elapsed?.035:a.hard?.075:.19)*strength
   const goal=.88-.26*(c?clamp(1-Math.hypot(c.x-hip.x,c.z-hip.z)*4,0,1):0)-.29*crouch
   const lift=clamp((goal-alt)*10+.48,-1.3,2.2)
-  const assist=supported||alt<.3||!!step
-  if(step){
+  const assist=supported||alt<.3||!!step&&!step.rough
+  if(step&&(!step.rough||supported||elapsed-step.start<.23)){
    const rise=clamp((step.top+.97-hip.y)*7,-.8,step.f.bar?4.4:3.5)
-   b.applyImpulse(V(0,clamp((rise-v.y)*9,-4,26),0),p.add(up.scale(1.15)))
+   b.applyImpulse(V(0,clamp((rise-v.y)*9,-4,step.rough?18:26),0),p.add(up.scale(1.15)))
   }
   if(assist){
-   const dodge=a.hard&&age>2.3&&alt<.7?.7:0
+   const dodge=a.hard&&!trying&&age>2.3&&alt<.7?.7:0
    b.applyImpulse(V((dx+dodge*Math.cos(age*2)-v.x)*rate*(a.pulledBy?4:25),step?0:clamp(lift-v.y,-1.8,2)*strength*6,(dz+dodge*Math.sin(age*2)-v.z)*rate*(a.pulledBy?4:25)),p.add(up.scale(1.145)))
   }
   const yaw=a.yaw,pace=Math.hypot(dx,dz)
-  const moving=!c&&!a.hard&&pace>.08
+  const moving=!c&&(!a.hard||trying&&m.low<.31)&&pace>.08
   const travel=Math.min(pace,.4+Math.hypot(v.x,v.z))
   a.stride+=(moving?Math.min(1,travel/1.65)-a.stride:-a.stride)*.24
   a.cadence=5.1+3.35*travel
   if(moving)a.walk+=dt*a.cadence
   else {a.walk=0;a.feet[0].goal=a.feet[1].goal=null}
   const swing=a.stride,roll=Math.cos(a.walk)*swing
-  const pitch=(step?.18*step.tuck:0)+crouch*.48+weight*.05+swing*.12
+  const crawl=trying?m.low*(1-.66*balance):0
+  const pitch=(step?.18*step.tuck:0)+crawl*.87+crouch*.48+weight*.05+swing*.12
   steer(b,q,Q.RotationYawPitchRoll(yaw+.105*roll,pitch,.065*roll),strength*(a.stagger>elapsed?.09:.36),a.hard?4:7)
   for(let i=0;i<a.links.length;i++){
    const l=a.links[i],right=i>4,side=right?1:-1
@@ -531,6 +645,12 @@ function drive(a,dt){
     case 2:x= .44*phase-.87*raise-1.53*weight-1.09*crouch-.055;z=.055*side;break
     case 3:x= .34*phase+.81*raise+.08+.76*crouch;z=.04*side;break
    }
+   if(crawl>0&&i>0){
+    const beat=side*Math.sin(m.phase)
+    const targets=[-1.92-.8*beat,-2.1-.62*beat,-.58+.83*beat,.83+.65*beat]
+    x+=(targets[(i-1)%4]-x)*crawl
+    z+=side*.21*crawl
+   }
    if(a.grip&&(i===5||i===6)){
     const reach=pointOf(a.grip.target,a.grip.offset).subtract(a.links[5].n.position)
     x=clamp(Math.atan2(-Math.hypot(reach.x,reach.z),-reach.y),-2,-.28)+(i===5?.13:-.13)
@@ -538,10 +658,11 @@ function drive(a,dt){
    }
    if(step&&i>0){
     const t=step.tuck
+    const reach=step.rough?side*Math.sin(m.phase+6*(elapsed-step.start))*.44:0
     switch((i-1)%4){
-     case 0:x=-1.17*t;break
-     case 1:x=-1.38*t;break
-     case 2:x=-(right?1.52:1.21)*t;break
+     case 0:x=-1.17*t-reach;break
+     case 1:x=-1.38*t-reach;break
+     case 2:x=-(right?1.52:1.21)*t+reach;break
      case 3:x=(right?.32:.91)*t;break
     }
    }
@@ -552,7 +673,7 @@ function drive(a,dt){
     facing+=clamp(Math.atan2(Math.sin(delta),Math.cos(delta)),-.73,.73)
     if(look.hard||look.down)x=.27
    }
-   steer(l.b,l.n.rotationQuaternion,Q.RotationYawPitchRoll(facing,x,z),strength*(c?.65:moving?.62:.38),c||moving?12:8)
+   steer(l.b,l.n.rotationQuaternion,Q.RotationYawPitchRoll(facing,x,z),Math.max(crawl*.43,strength*(c?.65:moving?.62:.38)),c||moving?12:8)
   }
  }
  a.previous=b.getLinearVelocity();a.inX=a.previous.x;a.inZ=a.previous.z
@@ -683,6 +804,7 @@ const fragments=[]
 const fragile=f=>f.kind==='coffee'||f.kind==='plant'
 function makeItemBody(f){
  f.rb=rigid(f.root,f.shape,f.mass)
+ if(f.i<15)f.rb.furniture=true
  if(!fragile(f))return
  f.crack=false;f.dropSpeed=0
  f.rb.setCollisionCallbackEnabled(true)
@@ -988,7 +1110,7 @@ function begin(code,practice){if(!ready)return;players=[];room=code;solo=practic
 function back(){playing=false;online=false;solo=false;const old=channel;channel=null;if(old&&client)client.removeChannel(old);reset();local.root.setEnabled(false);$('hud').hidden=true;$('menu').hidden=false;$('status').textContent='2–4 clients · 3 NPCs · 5 minutes';joy={x:0,y:0};keys={}}
 function fail(msg){back();$('status').textContent=msg}
 function connect(){if(!window.supabase||!window.LC_CONFIG){fail('Online service unavailable. Practice is still available.');return}client=window.supabase.createClient(LC_CONFIG.url,LC_CONFIG.key,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false},realtime:{params:{eventsPerSecond:12}}});
-channel=client.channel('les-clients-v07:'+room,{config:{broadcast:{self:false},presence:{key:id}}});
+channel=client.channel('les-clients-v08:'+room,{config:{broadcast:{self:false},presence:{key:id}}});
 const current=channel;channel.on('presence',{event:'sync'},()=>{if(channel!==current||!playing)return;let state=current.presenceState();players=Object.keys(state).sort((a,b)=>(state[a][0].joined||0)-(state[b][0].joined||0)||a.localeCompare(b));if(players.indexOf(id)>=4){fail('This café is full (4 players). Choose another code.');return}if(host!==players[0]){received=-1;seq=0}host=players[0];if(!spawned&&players.includes(id)){spawned=true;let sp=spawn[players.indexOf(id)];if(sp){local.x=sp[0];local.z=sp[1]}}for(let [k,a] of remote)if(!players.includes(k)){releaseBody(a);a.root.dispose();remote.delete(k);for(let p of props)if(p.owner===k)p.owner=null}if(players.length>=2&&!start&&id===host){resetRoom();start=Date.now();roundEnd=start+300000;send('round',{start,roundEnd});toast('The afternoon begins.')}if(!start)toast('Warm-up · café resets when play begins');});
 channel.on('broadcast',{event:'round'},({payload:p})=>{if(!start&&Number.isFinite(p.start)&&Number.isFinite(p.roundEnd)){resetRoom();start=p.start;roundEnd=p.roundEnd;toast('The afternoon begins.')}});
 listen(channel)
@@ -1080,7 +1202,8 @@ let focus=null,lastView=0
 function orbit(dt){
  const k=1-Math.exp(-18*dt)
  angle+=(camYaw-angle)*k;elevation+=(pitch-elevation)*k;range+=(zoom-range)*(1-Math.exp(-10*dt))
- const target=V(local.x,local.hard?.68:1.11+Math.max(0,local.root.position.y-.14),local.z)
+ const torso=V(0,1.16,0).applyRotationQuaternion(local.root.rotationQuaternion).addInPlace(local.root.position)
+ const target=V(local.x,clamp(torso.y-.14,.62,2.65),local.z)
  if(!focus||B.Vector3.DistanceSquared(target,focus)>4)focus=target
  else B.Vector3.LerpToRef(focus,target,1-Math.exp(-14*dt),focus)
  const reach=range*Math.cos(elevation)
