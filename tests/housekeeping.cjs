@@ -4,7 +4,8 @@ const game=require('./harness.cjs'),assert=require('node:assert/strict');
  r(`syncAuthority();for(let i=0;i<40;i++)simulate(timestep);
  const a=npcs[1],pos=V(.05,.133,4.2);
  globalThis.stain={mesh:cyl('test coffee puddle',pos.x,pos.y,pos.z,.15,.004,.12,coffeeStainMaterial,null,null,false),puddle:true,support:null,life:120,size:.02};coffeeEffects.push(stain);
- const cup=props[0];scatter(cup,V(.2,.13,4.2));
+ // Break the cup at the actual spill location, not on the occupied table.
+ const cup=props[0];releaseBody(cup);cup.root.position.set(.2,.13,4.2);makeItemBody(cup);breakItem(cup);
  for(let i=0;i<60;i++){coffeeEffectsTick(timestep);updateChips(timestep)}
  globalThis.waiter=npcs[1];waiter.mind=null`);
  assert(r('roomBroom.root.isEnabled()&&roomBroom.rb&&!roomBroom.owner'));
