@@ -1,26 +1,24 @@
-# Les Clients — v0.5
+# Les Clients — v0.6
 A mobile-first, low-poly Parisian café physics comedy. No names or player badges appear in the 3D scene. Built with Babylon.js and Supabase Realtime; hosted on GitHub Pages.
 
 ## Play
 Open https://jeandegerson.github.io/les-clients/ on a WebGL-enabled browser. Rotate a phone to landscape. Create a room and share the code with up to three friends, or select Practice alone. A match begins when two players are present. Complete three randomized private tasks and walk to the pavement exit within five minutes.
 
-- Left-side drag: movement (invisible joystick).
-- Right-side drag: camera.
-- Tap Grab for the named object. Hold Grab to cycle through nearby targets, then release on the one you want.
-- Move while holding a chair, table or person to drag or turn them. Release lets go. Push gives a shove and lets go. A grabbed player can tap Break free.
-- Small objects retain their Drop and throw controls.
-- Use: drink, eat, read, sit, stand or place an object.
-- Desktop: WASD or arrows, E grab/drop, Space use; drag right side to move camera.
+- Drag on the left to move and on the right to orbit. Pinch or tap + and − for zoom. Double tap on the right or tap ◎ to recenter.
+- Tap Grab for the named object or person. Hold Grab to cycle among nearby targets. Walk to carry or drag the target and tap Release with your other thumb to let go. Release also frees you from another player's grip.
+- On desktop, move with WASD or arrows, drag to orbit, scroll to zoom, and use E or Space to grab and release.
 
-Pinch or use + and − to zoom, double tap to recenter, and hold Drop to throw. On desktop use Shift+E to throw.
+## Café behaviour
+
+Two customers and one waiter share the same physics as players. Customers take breaks, look for open chairs and react to disturbances. The waiter checks on falls and tries to return dropped service items to the bar. Characters steer around nearby obstacles and can get stuck in clutter. Camera obstruction is estimated with segment tests against architectural bounds. Intervening groups fade without changing the orbit.
 
 ## Physics and rooms
 
 Havok runs at 60 fixed steps per simulated second, limited to three substeps per frame. Rendering is capped at 30 FPS during play and throttled in the menu. Furniture uses compound collision shapes. Cups, spoons, newspapers, pastries, pots and trays are dynamic bodies. Objects stay where they settle during a round. Walking alternates foot placement targets in world space. Lower leg impulses, knee flexion, arm swing and torso rotation follow the stride. A damped grip pulls at a local point on the target with an opposite impulse on the forearm. Excessive separation and falls release the grip.
 
-Each player and NPC has ten dynamic bodies joined by nine limited joints throughout play. The chair stays independent. A seat counts toward objectives once the hips settle with actual chair contact. Joint motors follow walking and sitting targets and yield to collisions. A hard impact releases the motors, then the controller helps the torso rise and waits for a supported upright stance before restoring control. Obstacles can prevent recovery. The host streams joint rotations throughout play. The active bodies increase CPU use on the room host and in practice. The hand controller guides objects with damped velocity.
+Each player and NPC has ten dynamic bodies joined by nine limited joints throughout play. The chair stays independent. Seated NPCs use real chair contact. Joint motors follow walking and sitting targets and yield to collisions. A hard impact releases the motors, then the controller helps the torso rise and waits for a supported upright stance before restoring control. Obstacles can prevent recovery. The host streams joint rotations throughout play. The active bodies increase CPU use on the room host and in practice. The hand controller guides objects with damped velocity.
 
-One room host runs the simulation. Other players send movement and actions and interpolate replicated poses. Dynamic objects use quantized changes and periodic full updates. A host change can lose momentum. Closing or suspending the host tab can interrupt play. Rooms use public Supabase Realtime channels and rely on cooperative clients. The v0.5 channel is separate from earlier builds. Solo practice and room warm-up both run local physics.
+One room host runs the simulation. Other players send movement and actions and interpolate replicated poses. Dynamic objects use quantized changes and periodic full updates. A host change can lose momentum. Closing or suspending the host tab can interrupt play. Rooms use public Supabase Realtime channels and rely on cooperative clients. The v0.6 channel is separate from earlier builds. Solo practice and room warm-up both run local physics.
 
 ## Verification
 
