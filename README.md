@@ -1,4 +1,4 @@
-# We Are Still Alive — v0.24
+# We Are Still Alive — v0.25
 A mobile-first, low-poly Parisian café physical simulation. No names or player badges appear in the 3D scene. Built with Babylon.js and Supabase Realtime; hosted on GitHub Pages.
 
 ## Play
@@ -106,3 +106,7 @@ The waiter offers service when genuinely within conversational reach of a seated
 A damped, bounded physical hand motor helps guide the cup rim to the mouth while seated or standing. A gradual raise, contact-gated tilt, measured consumption, and return phase retain the existing rigid-body character. Normal intentional sips do not leak; a cup dropped, interrupted or tilted away still spills normally.
 A scream now requires substantial fresh coffee contacting the head or torso, not a tiny droplet, the drinker's own ordinary sip, old runoff or a replayed network particle. Vocal events have bounded freshness and strength. This update is wire-compatible with v0.23 and retains the same persistent room and Realtime channel; refresh all connected clients to run the new host logic.
 Landscape uses a slightly narrower fixed field of view (.76 radians; portrait remains .92), preserving the existing orbit distance and wall transparency. No manual zoom controls.
+
+### v0.25 contextual actions and attentive but unobtrusive service
+Contextual action rows distinguish the chair from a held or selected object. While sitting with a newspaper, Chair: Stand is separate from Newspaper: Read/Stop reading/Put down. While standing beside a chair with free hands, Sit and Grab naturally share the chair row. The rows stack in portrait and landscape and remain independently tappable.
+The waiter gives one spontaneous greeting the first time the human customer sits during a café visit. After the first offer, while sitting (including after standing and sitting again) the Call waiter action appears. A pending call is marked and cannot be duplicated; a requested visit is queued behind current service and the waiter returns through his normal physical route. Declined/expired offers and completed orders never restart automatically. A new café visit can have a fresh greeting; the per-customer request, seat serial and greeting state are synchronized in the existing multiplayer frames, preserved during host handover, and do not alter persistent physical world storage.

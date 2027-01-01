@@ -1216,7 +1216,7 @@ function resetRoom(){
  for(const s of fragments)s.shard.dispose();fragments.length=0
  for(const d of coffeeEffects)d.mesh.dispose();coffeeEffects.length=0
  for(const a of people()){
-  releaseBody(a);a.freeUntil=0;a.busy=false;a.hard=false;a.seat=null;a.pose='stand';a.grip=null;a.pulledBy=null;a.hold=null;a.use=null;a.usePose=0;a.useStart=0;a.hit=0;a.lastShock=-1;a.jx=a.jz=a.stagger=a.noSit=a.inX=a.inZ=0;a.netJoints=null;for(const n of a.parts)n.rotationQuaternion=null;a.wishX=a.wishZ=0;a.goal=null;a.serviceReach=null;a.servicePath=null;a.sweepTarget=null;a.lastSweep=-1;a.furnitureTask=null;a.furnitureRetry=0;a.voiceMemory=null;a.splashMemory=null;a.customerOrdered=false
+  releaseBody(a);a.freeUntil=0;a.busy=false;a.hard=false;a.seat=null;a.pose='stand';a.grip=null;a.pulledBy=null;a.hold=null;a.use=null;a.usePose=0;a.useStart=0;a.hit=0;a.lastShock=-1;a.jx=a.jz=a.stagger=a.noSit=a.inX=a.inZ=0;a.netJoints=null;for(const n of a.parts)n.rotationQuaternion=null;a.wishX=a.wishZ=0;a.goal=null;a.serviceReach=null;a.servicePath=null;a.sweepTarget=null;a.lastSweep=-1;a.furnitureTask=null;a.furnitureRetry=0;a.voiceMemory=null;a.splashMemory=null;a.customerOrdered=false;a.waiterVisit=null;a.waiterChair=-1;a.waiterVisitSerial=0;a.waiterGreeted=false
   a.root.rotationQuaternion=originQ()
  }
  held=null;accum=elapsed=seq=0;received=-1;ownerSim=false
@@ -1242,7 +1242,7 @@ function syncAuthority(){
 }
 function sit(a,c){
  if(a.noSit>elapsed||!c||c.down||people().some(other=>other.seat===c)||dist(a.x,a.z,c)>1.35)return
- a.seat=c;a.pose='sit';a.sitStart=elapsed;a.settled=false;a.chairTouch=-1
+ a.seat=c;a.pose='sit';a.sitStart=elapsed;a.settled=false;a.chairTouch=-1;newWaiterVisit(a,c)
 }
 function canSit(a,c){
  return !a.hard&&!a.grip&&!a.pulledBy&&!a.busy&&!a.hold?.startsWith("person:")&&!a.hold?.startsWith("piece:")&&a.noSit<=elapsed&&chairs.includes(c)&&!c.down&&!c.pulledBy&&!c.owner&&dist(a.x,a.z,c)<=1.35&&!people().some(other=>other.seat===c)
@@ -1277,7 +1277,7 @@ function stepUse(a,dt,speed){
 }
 function stand(a){
  if(!a.seat)return
- if(a.use==='drink')endUse(a);a.seat=null;a.pose='stand';a.settled=false;a.noSit=elapsed+.8;waitingSince.delete(a.id);servedAt.delete(a.id)
+ if(a.use==='drink')endUse(a);a.seat=null;a.pose='stand';a.settled=false;a.noSit=elapsed+.8;newWaiterVisit(a,null);waitingSince.delete(a.id);servedAt.delete(a.id)
 }
 let shapes
 function ragShapes(){
@@ -2135,12 +2135,13 @@ function releaseHeld(f){
 }
 function request(op,f){
  if(authority())act(local,op,f)
- else send('act',{by:id,op,i:f?.i,person:f?.parts?f.id:undefined})
+ else send('act',{by:id,op,i:f?.i,person:f?.parts?f.id:undefined,visit:op==='callWaiter'||op.startsWith('order')?local.waiterVisitSerial:undefined})
 }
 function act(a,op,f){
  if(a?.pulledBy&&op==='escape'){letGo(a.pulledBy);a.freeUntil=elapsed+1.5;return}
  if(!a||a.hard&&op!=='drop')return
  if(op==='stand'){stand(a);return}
+ if(op==='callWaiter'){callWaiter(a);return}
  if(['orderCoffee','orderCroissant','orderBoth'].includes(op)){acceptOrder(a,op);return}
  if(op==='sit'){if(!a.seat&&canSit(a,f))sit(a,f);return}
  if(op==='sweep'){if(!Math.hypot(a.wishX||0,a.wishZ||0)||Math.hypot(a.wishX||0,a.wishZ||0)<.15)startSweep(a);return}
@@ -2501,8 +2502,10 @@ function listen(ch){
  })
  ch.on('broadcast',{event:'act'},({payload:p})=>{
   if(!p||host!==id||!players.includes(p.by)||!start)return
-  if(!['drop','escape','grab','sit','stand','read','stopRead','drink','eat','sweep','orderCoffee','orderCroissant','orderBoth'].includes(p.op))return
-  act(getPlayer(p.by),p.op,p.op==='grab'&&p.person?people().find(a=>a.id===p.person):Number.isInteger(p.i)?things[p.i]:null)
+  if(!['drop','escape','grab','sit','stand','read','stopRead','drink','eat','sweep','orderCoffee','orderCroissant','orderBoth','callWaiter'].includes(p.op))return
+  const actor=getPlayer(p.by);
+  if((p.op==='callWaiter'||p.op.startsWith('order'))&&Number.isInteger(p.visit)&&p.visit!==actor.waiterVisitSerial)return;
+  act(actor,p.op,p.op==='grab'&&p.person?people().find(a=>a.id===p.person):Number.isInteger(p.i)?things[p.i]:null)
  })
  ch.on('broadcast',{event:'clean'},({payload:p})=>{
   if(!p||p.by!==host||host===id||![p.x,p.z].every(Number.isFinite)||Math.abs(p.x)>5.5||p.z< -5.8||p.z>7.5)return;
@@ -2542,7 +2545,12 @@ function listen(ch){
    const a=npcs.find(n=>n.id===row[0])||(players.includes(row[0])&&getPlayer(row[0]))
    if(!a)continue
    follow(a,row.slice(1));if(first&&a.goal){a.root.position.copyFrom(a.goal.p);a.root.rotationQuaternion.copyFrom(a.goal.q)}if(a!==local)a.yaw=row[8]
-   a.vx=row[9];a.vz=row[10];a.hard=!!row[11];a.seat=pieces[row[12]]||null;a.pose=a.seat?'sit':'stand';a.hold=row[13];a.busy=!!row[16];a.use=['read','drink','eat','sweep'].includes(row[17])?row[17]:null;a.sweepTarget=a.use==='sweep'&&Array.isArray(row[20])&&row[20].length===2&&row[20].every(Number.isFinite)?row[20]:null;a.usePose=Number.isFinite(row[18])?clamp(row[18]/1000,0,1):0;a.sipAngle=Number.isFinite(row[19])?clamp(row[19]/1000,-1.4,0):0;a.netJoints=Array.isArray(row[14])&&row[14].length===36&&row[14].every(Number.isFinite)?row[14]:null
+   a.vx=row[9];a.vz=row[10];a.hard=!!row[11];a.seat=pieces[row[12]]||null;a.pose=a.seat?'sit':'stand';a.hold=row[13];a.busy=!!row[16];a.use=['read','drink','eat','sweep'].includes(row[17])?row[17]:null;a.sweepTarget=a.use==='sweep'&&Array.isArray(row[20])&&row[20].length===2&&row[20].every(Number.isFinite)?row[20]:null;a.usePose=Number.isFinite(row[18])?clamp(row[18]/1000,0,1):0;a.sipAngle=Number.isFinite(row[19])?clamp(row[19]/1000,-1.4,0):0;a.netJoints=Array.isArray(row[14])&&row[14].length===36&&row[14].every(Number.isFinite)?row[14]:null;
+   if(a.seat&&['first','called','visited'].includes(row[21])&&Number.isInteger(row[22])&&row[22]>=0){
+    a.waiterChair=a.seat.i;a.waiterVisit=row[21];a.waiterVisitSerial=row[22]
+   }else if(!a.seat){a.waiterChair=-1;a.waiterVisit=null}
+   if(typeof row[23]==='boolean')a.waiterGreeted=row[23];
+
    
    
   }
@@ -2679,12 +2687,43 @@ function orderItem(){return service&&things[service.item]}
 function stockReady(p,bit){return !!p&&!p.used&&!p.owner&&p.root.position.x>1.05&&p.root.position.x<4.45&&p.root.position.z>5.50&&p.root.position.z<6.45&&p.root.position.y>1.25&&p.root.position.y<1.65&&p.kind===(bit===COFFEE_ORDER?'coffee':'croissant')&&(bit===COFFEE_ORDER?p.liquid.fill<.03:!(p.bites||0))}
 function stockFor(bit){return props.find(p=>stockReady(p,bit))
 }
+// Each human café visit admits one spontaneous greeting, even if the
+// guest stands or changes chairs. After that only an explicit call creates another
+// request. Keep a seating serial so delayed service cannot target a new sit.
+function newWaiterVisit(a,c){
+ if(a.id.startsWith('npc'))return;
+ a.waiterVisitSerial=(a.waiterVisitSerial||0)+1;
+ a.waiterChair=c?.i??-1;a.waiterVisit=c?(a.waiterGreeted?'visited':'first'):null;
+}
+function waiterVisitState(a){
+ if(!a||a.id.startsWith('npc')||!a.seat)return null;
+ if(a.waiterChair!==a.seat.i||!['first','called','visited'].includes(a.waiterVisit))newWaiterVisit(a,a.seat);
+ return a.waiterVisit
+}
+function hasService(a){
+ return !!(service&&service.customer===a.id&&service.chair===a.seat?.i&&
+  (a.id.startsWith('npc')||!Number.isInteger(service.visit)||service.visit===a.waiterVisitSerial))
+}
+function wantsService(a,waiter){
+ if(a===waiter||!a.seat||a.hard||a.pulledBy||!tableOfChair(a.seat))return false;
+ if(a.id.startsWith('npc'))return !!customerNeedsOrder(a);
+ const state=waiterVisitState(a);return state==='first'||state==='called'
+}
+function callWaiter(a){
+ if(!authority()||!a||a.id.startsWith('npc')||!a.seat||a.hard||a.pulledBy||a.busy||!tableOfChair(a.seat)||
+    waiterVisitState(a)!=='visited'||hasService(a))return false;
+ a.waiterVisit='called';servedAt.delete(a.id);waitingSince.set(a.id,elapsed-2.2);return true
+}
+function markWaiterGreeting(){
+ const a=orderCustomer();
+ if(a&&!a.id.startsWith('npc')&&hasService(a)){waiterVisitState(a);a.waiterVisit='visited';a.waiterGreeted=true}
+}
 function physicalOffer(a,waiter,range=OFFER_REACH){
  return !!(a&&waiter&&a.seat&&!a.hard&&!a.pulledBy&&!waiter.hard&&!waiter.pulledBy&&dist(a.x,a.z,waiter)<range&&serviceLine(a.x,a.z,waiter.x,waiter.z))
 }
 function serviceOffer(a){
  const waiter=npcs.find(n=>n.waiter);
- if(!service||service.customer!==a.id||service.phase!=='offer'||a.seat?.i!==service.chair||a.hard||a.pulledBy)return false;
+ if(!hasService(a)||service.phase!=='offer'||a.hard||a.pulledBy)return false;
  // A replicated authoritative offer must not flicker because a guest's
  // interpolated positions or stock meshes are several frames behind.
  if(!authority()&&typeof service.offerReady==='boolean')return service.offerReady;
@@ -2699,15 +2738,16 @@ function acceptOrder(a,op){
  if(!authority()||!serviceOffer(a))return false;
  const mask=op==='orderBoth'?3:op==='orderCoffee'?1:2;
  if((orderMask(a)&mask)!==mask)return false;
- service.mask=mask;service.item=-1;service.phase='stock';service.since=elapsed;service.until=elapsed+40;
+ markWaiterGreeting();service.mask=mask;service.item=-1;service.phase='stock';service.since=elapsed;service.until=elapsed+40;
  const waiter=npcs.find(n=>n.waiter);waiter.servicePath=null;return true
 }
 function servicePhase(phase,timeout=35){
  service.phase=phase;service.since=elapsed;service.until=elapsed+timeout;
+ if(phase==='offer')markWaiterGreeting();
  const waiter=npcs.find(n=>n.waiter);waiter.servicePath=null;waiter.serviceReach=null
 }
 function finishService(a,waiter){
- if(a)servedAt.set(a.id,elapsed+(service?.phase==='approach'||service?.phase==='offer'?5:22));
+ if(a&&hasService(a))servedAt.set(a.id,elapsed+(service?.phase==='approach'||service?.phase==='offer'?5:22));
  if(waiter.hold&&orderItem()?.owner===waiter.id)act(waiter,'drop');
  waiter.serviceReach=null;waiter.servicePath=null;service=null
 }
@@ -2751,17 +2791,17 @@ function placeService(a,f,p){
 function serveCustomer(waiter){
  if(!service){
   if(waiter.hold||waiter.grip||waiter.pulledBy)return false;
-  for(const c of people().slice().sort((a,b)=>Number(a.id.startsWith('npc'))-Number(b.id.startsWith('npc')))){
-   if(c===waiter||!c.seat||c.hard||!tableOfChair(c.seat)||c.id.startsWith('npc')&&!customerNeedsOrder(c)){waitingSince.delete(c.id);continue}
-   if(!waitingSince.has(c.id))waitingSince.set(c.id,elapsed);
-   if(elapsed-waitingSince.get(c.id)<2.2||(servedAt.get(c.id)||0)>elapsed)continue;
-   if(!stockFor(1)&&!stockFor(2))return false;
-   service={customer:c.id,chair:c.seat.i,table:tableOfChair(c.seat).i,phase:'approach',mask:0,item:-1,since:elapsed,until:elapsed+35};break
+  const pending=people().filter(c=>wantsService(c,waiter));
+  for(const c of pending)if(!waitingSince.has(c.id))waitingSince.set(c.id,elapsed);
+  pending.sort((a,b)=>Number(a.id.startsWith('npc'))-Number(b.id.startsWith('npc'))||(waitingSince.get(a.id)||0)-(waitingSince.get(b.id)||0));
+  for(const c of pending){
+   if((waiterVisitState(c)!=='called'&&elapsed-waitingSince.get(c.id)<2.2)||(servedAt.get(c.id)||0)>elapsed)continue;
+   service={customer:c.id,chair:c.seat.i,visit:c.waiterVisitSerial??null,table:tableOfChair(c.seat).i,phase:'approach',mask:0,item:-1,since:elapsed,until:elapsed+35};break
   }
   if(!service)return false
  }
  const c=orderCustomer(),t=orderTable(),chair=things[service.chair];
- if(!c||c.seat!==chair||c.hard||!t||t.down||chair.down||dist(t.x,t.z,chair)>SERVICE_TABLE_REACH+.10||elapsed>service.until){finishService(c,waiter);return false}
+ if(!c||!hasService(c)||c.seat!==chair||c.hard||!t||t.down||chair.down||dist(t.x,t.z,chair)>SERVICE_TABLE_REACH+.10||elapsed>service.until){finishService(c,waiter);return false}
  waiter.mind.mode='service';let phase=service.phase,f=orderItem();
  if(phase==='approach'||phase==='deliver'){
   if(phase==='deliver'&&f?.owner!==waiter.id){finishService(c,waiter);return false}
@@ -3311,11 +3351,11 @@ function think(a,i){
  }
  if(mind.mode==='inspect'&&a.seat){mind.mode='rest';mind.until=elapsed+5}
  if(a.waiter){
-  const waiting=people().filter(c=>c!==a&&c.seat&&!c.hard&&tableOfChair(c.seat)&&(servedAt.get(c.id)||0)<=elapsed&&(!c.id.startsWith('npc')||customerNeedsOrder(c)));
+  const waiting=people().filter(c=>wantsService(c,a)&&(servedAt.get(c.id)||0)<=elapsed);
   for(const c of people())if(!waiting.includes(c))waitingSince.delete(c.id);
   for(const c of waiting)if(!waitingSince.has(c.id))waitingSince.set(c.id,elapsed);
   // Finish a short lowering action before serving a newly seated customer.
-  if(service||(stockFor(1)||stockFor(2))&&waiting.some(c=>elapsed-waitingSince.get(c.id)>2.2)&&a.furnitureTask?.phase!=='settle'){cancelCleaning(a);cancelFurnitureTask(a);if(serveCustomer(a))return}
+  if(service||waiting.some(c=>waiterVisitState(c)==='called'||elapsed-waitingSince.get(c.id)>2.2)&&a.furnitureTask?.phase!=='settle'){cancelCleaning(a);cancelFurnitureTask(a);if(serveCustomer(a))return}
   if(a.furnitureTask&&waiterFurnitureTask(a))return
   if(cleanJob&&messTask(a))return
   if(waiterFurnitureTask(a))return
@@ -3396,7 +3436,7 @@ function tickWorld(dt,now){
   if(full||str!==f.prev){objects.push(row);f.prev=str}
  }
  forceFullFrame=false
- send('frame',{by:id,start,seq:++seq,full,objects,customerOrdered:npcs.some(a=>!a.waiter&&(a.customerOrdered||a.mind?.customer?.ordered)),voicesAt:Date.now(),voices:drainVoices(),service:service?{...service,available:service.phase==='offer'?availableOrderMask():0,offerReady:service.phase==='offer'&&physicalOffer(orderCustomer(),npcs.find(n=>n.waiter)),remaining:Math.max(0,service.until-elapsed),age:Math.max(0,elapsed-service.since)}:null,actors:people().map(a=>[a.id,...pack(a),a.yaw,a.vx,a.vz,+!!a.hard,a.seat?.i??-1,a.hold,a.links?a.parts.flatMap(l=>(l.rotationQuaternion||originQ()).asArray().map(n=>+n.toFixed(3))):null,+!!a.settled,+!!a.pulledBy,a.use||null,Math.round((a.usePose||0)*1000),Math.round((a.sipAngle||0)*1000),a.use==='sweep'?a.sweepTarget:null])})
+ send('frame',{by:id,start,seq:++seq,full,objects,customerOrdered:npcs.some(a=>!a.waiter&&(a.customerOrdered||a.mind?.customer?.ordered)),voicesAt:Date.now(),voices:drainVoices(),service:service?{...service,available:service.phase==='offer'?availableOrderMask():0,offerReady:service.phase==='offer'&&physicalOffer(orderCustomer(),npcs.find(n=>n.waiter)),remaining:Math.max(0,service.until-elapsed),age:Math.max(0,elapsed-service.since)}:null,actors:people().map(a=>[a.id,...pack(a),a.yaw,a.vx,a.vz,+!!a.hard,a.seat?.i??-1,a.hold,a.links?a.parts.flatMap(l=>(l.rotationQuaternion||originQ()).asArray().map(n=>+n.toFixed(3))):null,+!!a.settled,+!!a.pulledBy,a.use||null,Math.round((a.usePose||0)*1000),Math.round((a.sipAngle||0)*1000),a.use==='sweep'?a.sweepTarget:null,waiterVisitState(a),a.waiterVisitSerial||0,!!a.waiterGreeted])})
 }
 
 function reset(){worldSave=null;espressoStream.setEnabled(false);$('serviceActions').hidden=true;cancelInput();clearSelection();focus=null;lastView=0;moveId=null;joy={x:0,y:0};fingers.clear();angle=camYaw=0;elevation=pitch=.27;resetRoom();spawned=false;remote.forEach(a=>a.root.dispose());remote.clear();start=0;forceFullFrame=false;lastNet=0;lastState=0}
@@ -3416,7 +3456,7 @@ const current=channel;channel.on('presence',{event:'sync'},()=>{
  host=players[0]
  if(before!==players.join(','))forceFullFrame=true
  if(!spawned&&players.includes(id)){spawned=true;let sp=spawn[players.indexOf(id)];if(sp){local.x=sp[0];local.z=sp[1]}}
- for(let [k,a] of remote)if(!players.includes(k)){if(authority())act(a,'drop');releaseBody(a);a.root.dispose();remote.delete(k);for(let p of props)if(p.owner===k){p.owner=null;p.lastCarry=null;p.holdVelocity=null;paperOpen(p,false);if(ownerSim&&!p.used&&!p.rb)makeItemBody(p)}}
+ for(let [k,a] of remote)if(!players.includes(k)){if(authority())act(a,'drop');releaseBody(a);a.root.dispose();remote.delete(k);servedAt.delete(k);waitingSince.delete(k);for(let p of props)if(p.owner===k){p.owner=null;p.lastCarry=null;p.holdVelocity=null;paperOpen(p,false);if(ownerSim&&!p.used&&!p.rb)makeItemBody(p)}}
  if(players.includes(id)&&id===host){for(const uid of players)if(uid!==id)getPlayer(uid);if(worldSave)tickWorldSave();else if(!start)start=Date.now()}
 })
 listen(channel)
@@ -3456,19 +3496,35 @@ function useAction(){
  else if(held?.kind==='croissant'&&(held.bites||0)<3)request('eat',held)
 }
 $('seatAction').onclick=seatAction;$('useAction').onclick=useAction;
+$('callWaiter').onclick=()=>request('callWaiter');
 for(const [button,op] of [['orderCoffee','orderCoffee'],['orderCroissant','orderCroissant'],['orderBoth','orderBoth']])$(button).onclick=()=>request(op);
 function contextualActions(){
  const offered=serviceOffer(local),options=orderMask(local),serviceBar=$('serviceActions');
+ const visit=waiterVisitState(local),caller=$('callWaiter'),canCall=!!(local.seat&&!local.hard&&!local.pulledBy&&!local.busy&&tableOfChair(local.seat));
+ const called=visit==='called'&&!offered&&canCall;
+ const idleCall=visit==='visited'&&!hasService(local)&&canCall;
+ caller.hidden=!(called||idleCall);caller.disabled=called;
+ if(!caller.hidden)setText('callWaiter',called?'Waiter called':'Call waiter');
+ $('serviceLabel').hidden=!offered;
  setText('serviceLabel',offered&&!options?'Waiter: Out of stock':'Waiter:');
- $('orderCoffee').hidden=!(options&1);$('orderCroissant').hidden=!(options&2);$('orderBoth').hidden=options!==3;serviceBar.hidden=!offered;
- const seatButton=$('seatAction'),useButton=$('useAction'),grab=$('grab'),bar=$('actions')
+ $('orderCoffee').hidden=!(options&1);$('orderCroissant').hidden=!(options&2);$('orderBoth').hidden=options!==3;serviceBar.hidden=!offered&&caller.hidden;
+ const seatButton=$('seatAction'),seatBar=$('chairActions'),useButton=$('useAction'),grab=$('grab'),bar=$('actions')
  const eligible=eligibleNearby();
  if(tapped&&!eligible.some(({f})=>f===tapped))tapped=null;
  highlight(tapped||nearby(eligible)[0]||null)
  const free=!local.hard&&!local.busy&&!local.pulledBy
  const sit=local.seat||selected&&canSit(local,selected)
  seatButton.hidden=!sit||!free
- if(!seatButton.hidden)setText('seatAction',local.seat?'Stand':held?'Sit on chair':'Sit')
+ // Standing by a chair with free hands: the chair's own actions share one
+ // row. Sitting or holding something: keep the chair action separate.
+ const seatInObject=!local.seat&&!held&&!!sit;
+ const seatParent=seatInObject?bar:seatBar;
+ if(seatButton.parentElement!==seatParent){
+  if(seatInObject)bar.insertBefore?.(seatButton,useButton);
+  else seatBar.appendChild?.(seatButton);
+ }
+ seatBar.hidden=seatButton.hidden||seatInObject;
+ if(!seatButton.hidden)setText('seatAction',local.seat?'Stand':'Sit')
  const use=held?.kind==='broom'&&!local.seat?'Sweep':held?.kind==='paper'?'Read':held?.kind==='coffee'&&held.liquid.fill>.001?'Drink':held?.kind==='croissant'&&(held.bites||0)<3?'Eat':null
  useButton.hidden=!use||!free
  useButton.disabled=local.use==='drink'||local.use==='eat'||local.use==='sweep'
@@ -3476,10 +3532,10 @@ function contextualActions(){
  const release=held||local.pulledBy||local.busy
  grab.hidden=!release&&(!selected||!free)
  if(!grab.hidden)setText('grab',release?(held&&!heavy(held)?'Put down':'Release'):heavy(selected)?'Grab':'Pick up')
- const subject=held||selected||local.seat
+ const subject=held||selected
  const name=subject?(label(subject)==='paper'?'Newspaper':label(subject)):release?'Person':''
  setText('contextName',name?name[0].toUpperCase()+name.slice(1)+':':'')
- bar.hidden=seatButton.hidden&&useButton.hidden&&grab.hidden
+ bar.hidden=(!seatInObject||seatButton.hidden)&&useButton.hidden&&grab.hidden
 }
 function cancelInput(){
  fingers.clear();keys={};joy={x:0,y:0};moveId=actionPointer=lookId=null;tapped=null
