@@ -18,4 +18,22 @@ for(let i=0;i<108;i++){
 }
 console.log('remote fall and recovery',hostFall,guestFall,g.d.local.hard)
 assert.ok(hostFall&&guestFall&&!g.d.local.hard)
+h.go("(()=>{const target=[...remote.values()][0];releaseBody(local);releaseBody(target);local.x=target.x=-.9;local.z=-2.6;target.z=-3.38})()")
+async function advanceBoth(n){
+ for(let i=0;i<n;i++){h.tick();g.tick();await new Promise(r=>setTimeout(r,85))}
+}
+await advanceBoth(10)
+g.go("request('grab',[...remote.values()][0])")
+await advanceBoth(10)
+assert.ok(h.d.local.pulledBy&&g.go("held===[...remote.values()][0]"))
+const z=h.d.local.z
+g.go('keys.KeyS=true')
+await advanceBoth(18)
+g.go('keys.KeyS=false')
+console.log('drag distance',z-h.d.local.z)
+assert.ok(z-h.d.local.z>.15)
+h.go('use()')
+await advanceBoth(9)
+assert.ok(!h.d.local.pulledBy&&!g.go('held'))
+console.log('PASS guest pulled host and host broke free')
 a.element('leave').onclick();b.element('leave').onclick();console.log('PASS two real game clients entered the same match and replicated avatars');process.exit(0)})().catch(e=>{console.error(e);process.exit(1)});
