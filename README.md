@@ -1,4 +1,4 @@
-# We Are Still Alive — v0.30
+# We Are Still Alive — v0.31
 A mobile-first, low-poly Parisian café physical simulation. No names or player badges appear in the 3D scene. Built with Babylon.js and Supabase Realtime; hosted on GitHub Pages.
 
 ## Play
@@ -159,3 +159,9 @@ Verification: `tests/street-life.cjs` covers a physical departure and return, ac
 ### v0.30 — people of the street
 
 Five recurring people share exactly the same anatomical meshes, hair, clothing, materials and rig as the café's players and NPCs. Four are available to walk the pavements; the fifth is the current physical customer. The identity of the customer rotates: an approaching pedestrian turns into the café from their actual position and keeps their appearance, walks to a free chair, orders and consumes real food/drinks, and eventually leaves. The departing person returns to street traffic after walking out of view. There is no duplicate background copy of the customer. The existing waiter and single physical customer limit are maintained; the other people require no ragdolls. All model variants reuse geometry and texture buffers. The visitor identity, street clock and pedestrian route phases are included in the existing host frame and optional checkpoint fields (no migration/reset). The live room is conserved.
+
+### v0.31 — cinematic review of Just a Splash
+
+A review of the original footage exposed open neck/collar geometry, angular scream mouths, uneven finger deformation, oversized bead-like espresso droplets, insufficient whole-body reaction and the missing salon ceiling. The shared skin geometry now includes a blended neck, recessed mouth cavity and a small upper tooth edge. Smooth, mirrored visual finger weights adapt to the actual held cup, pastry or newspaper. The canvas tote has a closer shoulder strap and softer, matte folds. A genuine significant splash interrupts eating, reading or sipping and drives a short physical recoil and free-hand guard with bounded impulses. The original thresholds, liquid conservation and host authority remain intact. Falling coffee beads are thinner and align with their ballistic velocity. The croissant uses a continuous laminated crescent with a distinct bitten end while conserving the same prop and bite rules. The new salon ceiling is part of the normal camera obstruction system; low eye-level views no longer see buildings through the roof. No new physics bodies, textures, subscriptions, or database writes are required.
+
+The same espresso scene is re-recorded offline in the game, with clear camera lines and the original 20-second format. Added a physical pour, protective reaction, conservation and ceiling regression. The filmmaker can choose solid architectural occlusion without changing gameplay rules.

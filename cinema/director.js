@@ -50,7 +50,9 @@ window.studio = (() => {
     camera.position.copyFrom(eye);
     camera.fov=shot.fov||1.1;
     camera.setTarget(aim);
-    fadeScreens(aim,1/30);
+    // A real cinematic camera can choose a clear line of sight instead of
+    // making an entire building vanish between cuts.
+    if(plan.occlusion==='solid')fadeScreens(null,0);else fadeScreens(aim,1/30);
   }
   async function startFilm(recipe,width,height){
     await window.LC_READY;

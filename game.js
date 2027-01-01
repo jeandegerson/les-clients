@@ -244,6 +244,16 @@ box('salon opening lintel',-.39,2.95,7.5,2.94,.90,.22,'innerstone').cameraScreen
 for(const x of [-1.86,1.08]){box('salon opening timber jamb',x,1.33,7.49,.115,2.60,.31,'oak').cameraScreen='rear';box('salon jamb base',x,.22,7.49,.19,.32,.35,'darkwood').cameraScreen='rear'}
 box('salon opening timber head',-.39,2.63,7.49,3.0,.14,.31,'oak').cameraScreen='rear';box('left wall',-5,1.7,3.7,.22,3.4,7.6,'innerstone');block(-5,3.7,.25,7.6);box('right wall',5,1.7,3.7,.22,3.4,7.6,'innerstone');block(5,3.7,.25,7.6);
 box('left wood',-4.84,.55,3.7,.09,1,7.2,'wood');box('right wood',4.84,.55,3.7,.09,1,7.2,'wood');
+ // An actual plaster ceiling stops distant façades appearing inside the
+ // room in low eye-level views. Kept in one architectural cutaway group;
+ // the ordinary third-person camera can still see down into the salon.
+ function salonCeiling(n,x,y,z,w,h,d,m){
+  const o=box(n,x,y,z,w,h,d,m);o.cameraScreen='salon ceiling';o.architecture=true;return o
+ }
+ salonCeiling('main salon plaster ceiling',0,3.315,3.77,9.88,.17,7.54,'white');
+ for(const x of [-4.78,4.78])salonCeiling('plaster cornice',x,3.19,3.77,.21,.13,7.54,'cream');
+ for(const z of [.15,7.39])salonCeiling('plaster cornice',0,3.19,z,9.55,.13,.21,'cream');
+
 for(let x of [-4.85,-2.8,2.8,4.85]){box('front pilaster',x,1.55,.05,.18,3.1,.23,'wood');block(x,.05,.22,.22)}
 box('front lintel',0,3.05,.02,10,.45,.34,'wood');
 // A red projecting sign echoes the Parisian street reference without
@@ -529,8 +539,8 @@ function apartment(x,z,w,h,d,detail=true){
  // cutaway group. Otherwise windows, balconies and cornices survive the wall.
  if(z<=12){const group=x===0?'back block':x<0?'west block':'east block';for(const mesh of staticMeshes.slice(first))mesh.cameraScreen=group}
 }
-// Real upper street frontage attached to the café: no ceiling or collisions
-// are inserted. The upper storeys provide a coherent Haussmann silhouette.
+// Upper street frontage and the separate camera-aware plaster ceiling.
+// The upper storeys provide a coherent Haussmann silhouette.
 box('upper facade wall',0,6.62,.19,10.08,6.54,.32,'stone');
 box('upper side wall',-4.93,6.62,3.82,.23,6.54,7.55,'stone');box('upper side wall',4.93,6.62,3.82,.23,6.54,7.55,'stone');
 for(let y of [3.45,5.75,8.04,9.90]){
@@ -692,7 +702,7 @@ function coffeeDrip(f,amount,reactive=ownerSim&&authority()){
  if(l.budget<.035||coffeeEffects.length>=36)return;
  const volume=l.budget,size=CUP_SCALE*Math.min(.024,.010+Math.sqrt(volume)*.022),reactionVolume=reactive?Math.min(volume,l.reactionBudget||0):0;l.budget=0;l.reactionBudget=0;
  const rim=coffeeRim(coffeeNormal(f)).point.applyRotationQuaternion(f.root.rotationQuaternion||B.Quaternion.Identity()).addInPlace(f.root.position);
- const droplet=sph('falling coffee',rim.x,rim.y,rim.z,size*1.55,size*3.3,size*1.55,coffeeMaterial,null,null,false);
+ const droplet=sph('falling coffee',rim.x,rim.y,rim.z,size*.78,size*1.35,size*.78,coffeeMaterial,null,null,false);
  const v=(f.rb?f.rb.getLinearVelocity():f.holdVelocity||V()).scale(.42);v.y-=.20;
  coffeeEffects.push({mesh:droplet,v,size,volume,life:9,puddle:false,personHit:false,reactive,reactionVolume,splashAge:0,source:f.id||f.i,sourceOwner:owner,sipSource:sip})
 }
@@ -790,6 +800,12 @@ function reactSplash(drop,body){
  // only follows sufficient freshly poured volume in the face/upper body.
  if(!m.cried&&m.bodyVolume>=threshold){
   m.cried=true;
+  if(!actor.hard){
+   const src=people().find(p=>p.id===drop.sourceOwner&&p!==actor);
+   const dx=(src?.x??body.point.x)-actor.x,dz=(src?.z??body.point.z)-actor.z;
+   actor.splashGesture={at:elapsed,turn:clamp(Math.atan2(Math.sin(Math.atan2(dx,dz)-actor.yaw),Math.cos(Math.atan2(dx,dz)-actor.yaw)),-1.1,1.1)};
+   if(['eat','drink','read'].includes(actor.use))endUse(actor)
+  }
   if(reactVoice(actor,'scream',Math.min(.66,.48+m.bodyVolume*.14)))
    queueWitness(actor,'spill',body.point.x,body.point.z)
  }else if(!m.startled&&!m.cried&&m.total>=.085){
@@ -827,6 +843,13 @@ function coffeeEffectsTick(dt){
    continue
   }
   d.splashAge=(d.splashAge||0)+dt;d.v.y-=9.81*dt;
+  // Stretch the thin falling bead along its actual ballistic direction.
+  // Size/volume used by contact and spill reactions stay unchanged.
+  const speed=d.v.length();if(speed>.04){
+   const dir=d.v.scale(1/speed),axis=B.Vector3.Cross(V(0,1,0),dir),dot=clamp(dir.y,-1,1);
+   d.mesh.rotationQuaternion=axis.lengthSquared()>.00001?Q.RotationAxis(axis.normalize(),Math.acos(dot)):Q.RotationYawPitchRoll(0,dot<0?Math.PI:0,0);
+   d.mesh.scaling.set(d.size*.78,Math.min(.073,d.size*(1.6+speed*.76)),d.size*.78)
+  }
   const next=p.add(d.v.scale(dt)),hit=coffeeContact(p,next,d.skip);
   if(ownerSim&&authority()&&!d.personHit){
    const body=coffeePersonContact(p,next,d.size);
@@ -921,12 +944,27 @@ function prop(kind,x,z,y,id){
   item.bites=0;item.biteForms=[];
   for(let bite=0;bite<3;bite++){
    const form=new B.TransformNode('croissant bite form '+bite,scene);form.parent=root;
-   for(let i=bite*3;i<9;i++){let a=(i-4)*.34,k=.68+.32*Math.cos(a),m=i%3===1?'pastrylight':'pastry';let p=sph('flaky croissant segment',Math.sin(a)*.125,.054*k,.036+Math.cos(a)*.058,.096*k,.119*k,.147*k,m,form);p.rotation.y=-a}
-   // Exposed lighter crumb at the bitten end; the remaining crust retains
-   // its original scale and position in the hand.
-   if(bite){const a=(bite*3-4)*.34,k=.68+.32*Math.cos(a);
-    const cut=sph('bread interior at bite',Math.sin(a)*.125-.024,.054*k,.036+Math.cos(a)*.058,.043,.087*k,.108*k,'cream',form);cut.rotation.y=-a
+   const pos=[],idx=[],uv=[],cols=[],steps=24-bite*8,n=12,begin=-1.48+bite*.98,end=1.48;
+   for(let j=0;j<=steps;j++){
+    const a=begin+(end-begin)*j/steps,center=V(Math.sin(a)*.125,.046+.010*Math.cos(a),.036+Math.cos(a)*.058),
+     tangent=V(.125*Math.cos(a),0,-.058*Math.sin(a)).normalize(),across=V(-tangent.z,0,tangent.x),
+     taper=Math.pow(Math.max(.045,Math.cos(a)),.66),ridge=1+.065*Math.sin((a+1.48)*14),
+     rx=(.021+.042*taper)*ridge,ry=(.019+.040*taper)*ridge;
+    for(let k=0;k<n;k++){
+     const t=k*2*Math.PI/n,dy=Math.sin(t),off=Math.cos(t);
+     pos.push(center.x+across.x*rx*off,center.y+ry*dy,center.z+across.z*rx*off);uv.push(j/steps,k/n);
+     // Toasted ridges, warm highlights and a slightly paler, floury underside.
+     const seam=.5+.5*Math.sin((a+1.48)*14+.8),shade=.92+.11*dy-.11*seam+.035*Math.sin(k*5+j*2.1);
+     cols.push(clamp(.84*shade,0,1),clamp(.49*shade+.042*dy,0,1),clamp(.20*shade+.025*dy,0,1),1)
+    }
    }
+   for(let j=0;j<steps;j++)for(let k=0;k<n;k++){const a=j*n+k,b=j*n+(k+1)%n,c=a+n,d=b+n;idx.push(a,b,c,b,d,c)}
+   for(const j of [0,steps]){
+    const a=begin+(end-begin)*j/steps,center=pos.length/3;pos.push(Math.sin(a)*.125,.046+.010*Math.cos(a),.036+Math.cos(a)*.058);uv.push(.5,.5);
+    const crumb=bite&&j===0;cols.push(crumb?.88:.59,crumb?.71:.34,crumb?.40:.13,1);
+    for(let k=0;k<n;k++){const v=j*n+k,w=j*n+(k+1)%n;idx.push(...(j?[center,v,w]:[center,w,v]))}
+   }
+   const m=visualSurface('laminated crescent pastry',pos,idx,uv,'pastry',form,false);m.setVerticesData(B.VertexBuffer.ColorKind,cols);
    item.biteForms.push(form)
   }
  }else if(kind==='paper'){
@@ -1302,7 +1340,7 @@ function paperOpen(p,open){
 }
 for(let p of props){
  if(p.saucer){const table=tables[Number(p.id.slice(-1))];if(table)p.saucer.setParent(table.root)}
- if(p.biteForms){for(const form of p.biteForms){combine(form);form.scaling.setAll(.59)}croissantBites(p,0)}
+ if(p.biteForms){for(const form of p.biteForms){for(const m of form.getChildMeshes())m.material=mats.vertex;form.scaling.setAll(.59)}croissantBites(p,0)}
  else combine(p.root);
  if(p.kind==='coffee')coffeeInit(p);else if(p.kind==='paper')newspaperPages(p)
 }
@@ -1594,7 +1632,7 @@ function resetRoom(){
  for(const s of fragments)s.shard.dispose();fragments.length=0
  for(const d of coffeeEffects)d.mesh.dispose();coffeeEffects.length=0
  for(const a of allPeople()){
-  a.cryTime=null;a.biteAt=null;a.jawOpen=0;a.lastNetBite=undefined;
+  a.cryTime=null;a.splashGesture=null;a.biteAt=null;a.jawOpen=0;a.lastNetBite=undefined;
   releaseBody(a);a.streetMode=null;a.streetSide=0;a.streetWait=0;a.streetLeaving=false;a.streetLeaveAt=190;a.streetExitSince=0;a.streetStandUntil=0;a.streetEntryGrace=0;a.streetArrival=false;a.freeUntil=0;a.busy=false;a.hard=false;a.seat=null;a.pose='stand';a.grip=null;a.pulledBy=null;a.hold=null;a.use=null;a.usePose=0;a.useStart=0;a.hit=0;a.lastShock=-1;a.jx=a.jz=a.stagger=a.noSit=a.inX=a.inZ=0;a.netJoints=null;for(const n of a.parts)n.rotationQuaternion=null;a.wishX=a.wishZ=0;a.goal=null;a.serviceReach=null;a.servicePath=null;a.sweepTarget=null;a.lastSweep=-1;a.furnitureTask=null;a.furnitureRetry=0;a.voiceMemory=null;a.splashMemory=null;a.customerOrdered=false;a.customerOrderTable=null;a.customerOrderUntil=0;a.waiterVisit=null;a.waiterChair=-1;a.waiterVisitSerial=0;a.waiterGreeted=false;a.callGesture=null
   a.root.rotationQuaternion=originQ()
  }
@@ -1664,11 +1702,12 @@ function biteMotion(a,dt){
  const target=a.hard?0:Math.max(open,chew*.24,cry);
  a.jawOpen=(a.jawOpen||0)+(target-(a.jawOpen||0))*(1-Math.exp(-dt*33));
  if(a.fingers){
-  const amount=a.hold?.startsWith('bread')?.93:0;
-  a.fingers.rotation.z+=(-amount-a.fingers.rotation.z)*(1-Math.exp(-dt*18))
+  const item=a.hold&&props.find(p=>p.id===a.hold),amount=item?.kind==='croissant'?.74:item?.kind==='coffee'?.44:item?.kind==='paper'?.20:item?.kind==='bottle'?.53:0;
+  a.fingers.rotation.z+=(-amount-a.fingers.rotation.z)*(1-Math.exp(-dt*18));
+  if(a.leftFingers)a.leftFingers.rotation.z+=((item?.kind==='paper'&&a.use==='read'?.23:0)-a.leftFingers.rotation.z)*(1-Math.exp(-dt*18))
  }
  if(a.jaw){
-  a.jaw.rotation.x=.205*a.jawOpen;
+  a.jaw.rotation.x=.156*a.jawOpen;
   a.jaw.rotation.y=.032*Math.sin(t*6*Math.PI)*chew
  }
 }
@@ -2286,6 +2325,25 @@ function drive(a,dt){
    targets={right:armAngles(a,1,B.Vector3.Lerp(mouthPoint(a),rest,t*t*(3-2*t)),yaw)}
   }
   const signal=callGesturePose(a,item);
+  const reaction=a.splashGesture,shockAge=reaction?elapsed-reaction.at:9;
+  const shock=!a.hard&&!step&&!a.grip&&!a.pulledBy&&shockAge>=0&&shockAge<1.25?
+   Math.min(1,shockAge*13,(1.25-shockAge)*2.5):0;
+  if(reaction&&shockAge>=1.25)a.splashGesture=null;
+  if(shock&&!targets?.left){
+   // Aim the unoccupied palm toward the near temple. A bounded physical
+   // reach, rather than an angle-only pose, makes the surprise visible.
+   const sideQ=Q.RotationYawPitchRoll(yaw,0,0);
+   const guard=a.links[0].n.position.add(V(-.25,.11,.20).applyRotationQuaternion(sideQ));
+   const rest=a.root.position.add(V(-.23,1.16,.16).applyRotationQuaternion(sideQ));
+   const point=B.Vector3.Lerp(rest,guard,shock),aim=armAngles(a,0,point,yaw);
+   if(aim){
+    targets={...targets,left:aim};
+    const l=a.links[2],hand=handPoint(a,0),vel=l.b.getLinearVelocity().add(B.Vector3.Cross(l.b.getAngularVelocity(),hand.subtract(l.n.position)));
+    const force=point.subtract(hand).scale(230).subtract(vel.subtract(b.getLinearVelocity()).scale(18));
+    if(force.lengthSquared()>37*37)force.normalize().scaleInPlace(37);
+    const impulse=force.scale(dt);l.b.applyImpulse(impulse,hand);b.applyImpulse(impulse.scale(-1),a.links[1].n.position)
+   }
+  }
   // A small damped physical hand motor corrects the angular solver when
   // the elbow is deeply flexed. No arm or cup teleport; contacts persist.
   if(a.sipTarget&&(a.use==='drink'||a.use==='eat'||a.use==='pour')){
@@ -2354,6 +2412,10 @@ function drive(a,dt){
     if(look.hard||look.down)x=.27
    }
    let target=Q.RotationYawPitchRoll(facing,x,z)
+   if(shock&&i===0){
+    const turn=reaction.turn||.36;
+    target=Q.Slerp(target,Q.RotationYawPitchRoll(yaw-turn*.42,-.28,-Math.sign(turn)*.10),shock)
+   }
    if(signal&&i===0&&signal.turn!==null){
     target=Q.Slerp(target,Q.RotationYawPitchRoll(yaw+signal.turn,-.055+.13*signal.wave,0),signal.amount)
    }
