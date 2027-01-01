@@ -23,6 +23,12 @@ const game=require('./harness.cjs'),assert=require('node:assert/strict'),fs=requ
  run('cover.dispose();local.x=0;local.z=3;local.root.rotationQuaternion=Q.Identity();focus=null;angle=camYaw=0;pitch=elevation=.27;orbit(1)');
  assert(run('Math.abs(B.Vector3.Distance(camera.position,focus)-CAMERA_RANGE)<.001'));
  assert.equal(run('CAMERA_RANGE'),4.78);
+ run('window.innerWidth=844;window.innerHeight=390;orbit(1)');
+ assert.equal(run('camera.fov'),.76,'landscape framing is tighter');
+ run('globalThis.landEye=camera.position.clone();window.innerWidth=390;window.innerHeight=844;orbit(1)');
+ assert.equal(run('camera.fov'),.92,'portrait retains original lens');
+ assert(run('B.Vector3.DistanceSquared(landEye,camera.position)<.0000001'),'orientation never alters the camera distance/angle');
+
  assert(!fs.readFileSync('index.html','utf8').includes('id="lens"'));
  assert(!fs.readFileSync('game.js','utf8').includes('function pinch'));
  assert(fs.readFileSync('style.css','utf8').includes('-webkit-user-select:none'));
