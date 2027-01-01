@@ -5,6 +5,7 @@ if(!B){$('status').textContent='3D engine could not load. Please reload.';throw 
 const V=(x=0,y=0,z=0)=>new B.Vector3(x,y,z),canvas=$('view');
 let engine;try{engine=new B.Engine(canvas,false,{preserveDrawingBuffer:false,stencil:false,antialias:false,powerPreference:'low-power',doNotHandleContextLost:false})}catch(error){$('status').textContent='WebGL is unavailable here. Open this game in Safari or another WebGL-enabled browser.';$('enter').disabled=true;throw error}
 const scene=new B.Scene(engine);scene.clearColor=new B.Color4(.12,.55,.87,1);scene.fogMode=B.Scene.FOGMODE_LINEAR;scene.fogStart=32;scene.fogEnd=91;scene.fogColor=new B.Color3(.63,.72,.77);scene.skipPointerMovePicking=true;
+const humanModels=window.CafeHumans?.create(B,scene),humanReady=humanModels?.load()||Promise.resolve(false);
 const camera=new B.FreeCamera('camera',V(0,4,-9),scene);camera.fov=.92;camera.minZ=.15;camera.maxZ=80;camera.setTarget(V(0,1,0));scene.activeCamera=camera;
 const sky=new B.HemisphericLight('sky',V(-.4,1,-.5),scene);sky.intensity=.86;sky.diffuse=new B.Color3(.91,.94,1);sky.groundColor=new B.Color3(.43,.30,.22);
 const sun=new B.DirectionalLight('sun',V(.64,-.83,.42),scene);sun.intensity=.91;sun.diffuse=new B.Color3(1,.83,.63);
@@ -337,13 +338,160 @@ function chair(x,z,ang){
  }
  chairs.push({root,x,z,ang,bump:0});return root
 }
+// Coffee is a conserved fraction of the tapered interior. Plane heights and
+// available volume are measured along gravity in cup-local coordinates.
+const CUP={bottom:.052,top:.175,r0:.049,r1:.074,segments:16,full:.86};
+const cupColumns=Array.from({length:80},(_,i)=>{
+ const a=i*2.39996323,r=CUP.r1*Math.sqrt((i+.5)/80);
+ return [r*Math.cos(a),r*Math.sin(a),CUP.bottom+(CUP.top-CUP.bottom)*Math.max(0,(r-CUP.r0)/(CUP.r1-CUP.r0))]
+});
+const cupVolume=cupColumns.reduce((sum,c)=>sum+CUP.top-c[2],0);
+const cupRings=[CUP.bottom,CUP.top].map((y,j)=>Array.from({length:CUP.segments},(_,i)=>{let a=i*2*Math.PI/CUP.segments,r=j?CUP.r1:CUP.r0;return V(r*Math.cos(a),y,r*Math.sin(a))}));
+function cupShell(root){
+ // The annular rim, tapered inner walls and sealed bottom make a real open
+ // cavity (the old closed porcelain profile concealed the liquid entirely).
+ const rings=[[.035,.052],[.055,.064],[.15,.078],[CUP.top,.083],[CUP.top,CUP.r1],[CUP.bottom,CUP.r0]],pos=[],idx=[],uv=[],n=CUP.segments;
+ for(const [j,[y,r]] of rings.entries())for(let k=0;k<n;k++){
+  let a=2*Math.PI*k/n;pos.push(r*Math.cos(a),y,r*Math.sin(a));uv.push(k/n,j/(rings.length-1))
+ }
+ for(let j=0;j<rings.length-1;j++)for(let k=0;k<n;k++){
+  let a=j*n+k,b=j*n+(k+1)%n,c=a+n,d=b+n;idx.push(a,b,c,b,d,c)
+ }
+ for(const [j,reverse] of [[0,true],[rings.length-1,false]]){
+  const center=pos.length/3;pos.push(0,rings[j][0],0);uv.push(.5,.5);
+  for(let k=0;k<n;k++){const a=j*n+k,b=j*n+(k+1)%n;idx.push(...(reverse?[center,b,a]:[center,a,b]))}
+ }
+ return visualSurface('open porcelain cup',pos,idx,uv,'white',root)
+}
+function coffeeVolume(n,h){
+ let sum=0;
+ for(const [x,z,b] of cupColumns){
+  const d=h-n.x*x-n.z*z,l=CUP.top-b;
+  if(Math.abs(n.y)<.0001){if(d>=0)sum+=l;continue}
+  const y=d/n.y;
+  sum+=n.y>0?Math.max(0,Math.min(l,y-b)):Math.max(0,Math.min(l,CUP.top-y))
+ }
+ return sum/cupVolume
+}
+function coffeeRim(n){
+ let h=Infinity,index=0;
+ for(let i=0;i<CUP.segments;i++){
+  const d=B.Vector3.Dot(cupRings[1][i],n);if(d<h){h=d;index=i}
+ }
+ return {h,point:cupRings[1][index]}
+}
+function coffeePlane(n,fill){
+ let lo=Infinity,hi=-Infinity;
+ for(let ring of cupRings)for(const p of ring){const d=B.Vector3.Dot(p,n);lo=Math.min(lo,d);hi=Math.max(hi,d)}
+ for(let i=0;i<12;i++){const h=(lo+hi)/2;if(coffeeVolume(n,h)<fill)lo=h;else hi=h}
+ return (lo+hi)/2
+}
+function coffeePolygon(n,h){
+ const points=[];
+ const edge=(a,b)=>{
+  const d=B.Vector3.Dot(a,n)-h,e=B.Vector3.Dot(b,n)-h;
+  if((d<0)===(e<0))return;
+  const p=B.Vector3.Lerp(a,b,d/(d-e));
+  if(!points.some(o=>B.Vector3.DistanceSquared(o,p)<1e-10))points.push(p)
+ };
+ for(let i=0;i<CUP.segments;i++){let j=(i+1)%CUP.segments;
+  edge(cupRings[0][i],cupRings[0][j]);edge(cupRings[1][i],cupRings[1][j]);edge(cupRings[0][i],cupRings[1][i])
+ }
+ if(points.length<3)return [];
+ const center=V();for(const p of points)center.addInPlace(p);center.scaleInPlace(1/points.length);
+ const u=B.Vector3.Cross(n,Math.abs(n.y)<.9?V(0,1,0):V(1,0,0)).normalize(),v=B.Vector3.Cross(n,u);
+ points.sort((a,b)=>Math.atan2(B.Vector3.Dot(a.subtract(center),v),B.Vector3.Dot(a.subtract(center),u))-Math.atan2(B.Vector3.Dot(b.subtract(center),v),B.Vector3.Dot(b.subtract(center),u)));
+ return [center,...points]
+}
+const coffeeEffects=[];
+let coffeeMaterial,coffeeStainMaterial;
+function coffeeInit(f){
+ if(!coffeeMaterial){
+  coffeeMaterial=new B.StandardMaterial('espresso sheen',scene);coffeeMaterial.diffuseColor=color('#301b11');coffeeMaterial.specularColor=color('#826347');coffeeMaterial.specularPower=90;coffeeMaterial.backFaceCulling=false;coffeeMaterial.freeze();
+  coffeeStainMaterial=new B.StandardMaterial('spilled espresso',scene);coffeeStainMaterial.diffuseColor=color('#3c2518');coffeeStainMaterial.specularColor=color('#765038');coffeeStainMaterial.specularPower=55;coffeeStainMaterial.freeze();
+ }
+ const m=new B.Mesh('liquid espresso',scene),verts=3*(CUP.segments*3+2),pos=new Float32Array(verts),norm=new Float32Array(verts),idx=[];
+ for(let i=1;i<=CUP.segments*3;i++)idx.push(0,i,i+1);
+ for(let i=1;i<verts;i+=3)norm[i]=1;
+ m.setVerticesData(B.VertexBuffer.PositionKind,pos,true);m.setVerticesData(B.VertexBuffer.NormalKind,norm,true);m.setIndices(idx);m.material=coffeeMaterial;m.parent=f.root;m.isPickable=false;
+ f.liquid={mesh:m,pos,norm,fill:CUP.full,n:V(0,1,0),prevFill:-1,prevNormal:V(),lastEffect:-1,budget:0,v:V(),slosh:V()};coffeeUpdate(f,0,true)
+}
+function coffeeReset(f){
+ if(!f.liquid)return;
+ Object.assign(f.liquid,{fill:CUP.full,prevFill:-1,lastEffect:-1,budget:0,v:V(),slosh:V(),n:V(0,1,0)});coffeeUpdate(f,0,true)
+}
+function coffeeNormal(f){
+ const q=f.root.rotationQuaternion||B.Quaternion.Identity(),l=f.liquid;
+ return V(-l.slosh.x,9.81,-l.slosh.z).normalize().applyRotationQuaternion(q.conjugate())
+}
+function coffeeDrip(f,amount){
+ const l=f.liquid;if(!l||amount<=0)return;
+ l.budget+=amount;
+ if(l.budget<.035||coffeeEffects.length>=36)return;
+ const size=Math.min(.024,.010+Math.sqrt(l.budget)*.022);l.budget=0;
+ const rim=coffeeRim(coffeeNormal(f)).point.applyRotationQuaternion(f.root.rotationQuaternion||B.Quaternion.Identity()).addInPlace(f.root.position);
+ const droplet=sph('falling coffee',rim.x,rim.y,rim.z,size,size*1.65,size,coffeeMaterial,null,null,false);
+ const v=f.rb?f.rb.getLinearVelocity().scale(.42):V();v.y-=.20;
+ coffeeEffects.push({mesh:droplet,v,size,life:9,puddle:false})
+}
+function coffeeGround(p,above=Infinity){
+ let y=p.z<.2?.07:.13;
+ for(const t of tables)if(!t.down&&t.root.position.y+.81<=above+.015&&Math.hypot(p.x-t.root.position.x,p.z-t.root.position.z)<.55)y=Math.max(y,t.root.position.y+.81);
+ if(above>=1.41&&p.x>1.1&&p.z>5.38&&p.z<6.45)y=Math.max(y,1.425);
+ return y
+}
+function coffeeEffectsTick(dt){
+ for(let i=coffeeEffects.length-1;i>=0;i--){
+  const d=coffeeEffects[i],p=d.mesh.position;d.life-=dt;
+  if(d.life<=0){d.mesh.dispose();coffeeEffects.splice(i,1);continue}
+  if(d.puddle)continue;
+  d.v.y-=9.81*dt;const next=p.add(d.v.scale(dt)),floor=coffeeGround(next,p.y);
+  if(next.y<=floor&&p.y>=floor-.03){
+   d.mesh.dispose();d.mesh=cyl('coffee puddle',next.x,floor+.003,next.z,d.size*5,.004,d.size*4,coffeeStainMaterial,null,null,false);d.puddle=true;d.life=18
+  }else{p.copyFrom(next);if(p.y<-.1)d.life=0}
+ }
+}
+function coffeeStep(f,dt){
+ const l=f.liquid;if(!l||f.used)return;
+ const velocity=f.rb?f.rb.getLinearVelocity():V();
+ // Bounded, damped acceleration wave gives a little lean from being carried,
+ // but the surface returns to true horizontal as the cup settles.
+ const accel=velocity.subtract(l.v).scale(1/Math.max(dt,.001));l.v.copyFrom(velocity);
+ const k=1-Math.exp(-dt*7);
+ l.slosh.x+=(Math.max(-4,Math.min(4,accel.x))-l.slosh.x)*k;l.slosh.z+=(Math.max(-4,Math.min(4,accel.z))-l.slosh.z)*k;
+ const n=coffeeNormal(f);l.n.copyFrom(n);
+ if(l.fill<=0||n.y>.9998)return;
+ const capacity=coffeeVolume(n,coffeeRim(n).h);
+ if(l.fill>capacity+.001){
+  const excess=l.fill-capacity,loss=Math.min(excess,dt*(.14+3*excess));
+  l.fill=Math.max(0,l.fill-loss);if(l.fill<.001)l.fill=0;coffeeDrip(f,loss)
+ }
+}
+function coffeeUpdate(f,dt,force=false){
+ const l=f.liquid;if(!l)return;
+ const n=coffeeNormal(f);
+ l.mesh.setEnabled(!f.used&&l.fill>.001);
+ if(f.used||l.fill<=.001)return;
+ if(!force&&Math.abs(l.prevFill-l.fill)<.0003&&B.Vector3.DistanceSquared(l.prevNormal,n)<.00004)return;
+ l.prevFill=l.fill;l.prevNormal.copyFrom(n);
+ // Intersect the liquid plane with the convex, tapered vessel; no ellipse
+ // extending beyond the rim and no dark solid disc rotating with the cup.
+ const rim=coffeeRim(n).h,h=Math.min(coffeePlane(n,l.fill),rim),points=coffeePolygon(n,h);
+ if(points.length<4){l.mesh.setEnabled(false);return}
+ const count=l.pos.length/3;
+ for(let i=0;i<count;i++){
+  const v=i<points.length?points[i]:points[1];const j=i*3;
+  l.pos[j]=v.x;l.pos[j+1]=v.y;l.pos[j+2]=v.z;l.norm[j]=n.x;l.norm[j+1]=n.y;l.norm[j+2]=n.z
+ }
+ l.mesh.updateVerticesData(B.VertexBuffer.PositionKind,l.pos,true);l.mesh.updateVerticesData(B.VertexBuffer.NormalKind,l.norm)
+}
+
 function prop(kind,x,z,y,id){
  const root=new B.TransformNode(id,scene);root.position.set(x,y,z);const item={id,kind,root,x,z,y,owner:null,vy:0,vx:0,vz:0,active:false,used:false,stamp:0};
  if(kind==='coffee'){
   profile('saucer',[[.001,.055,.055],[.012,.122,.122],[.031,.131,.131],[.045,.117,.117]],16,'white',root);
   // Glazed porcelain, tapered cup, dark coffee below a narrow lip.
-  profile('porcelain cup',[[.035,.052,.052],[.055,.064,.064],[.15,.078,.078],[.175,.083,.083]],14,'white',root);
-  cyl('espresso surface',0,.177,0,.142,.009,.142,'coffee',root);const lip=[];
+  cupShell(root);const lip=[];
   for(let i=0;i<=16;i++){let t=i*Math.PI*2/16;lip.push(V(.081*Math.cos(t),.18,.081*Math.sin(t)))}
   tube('cup rim',lip,.005,'white',root);const h=[];
   for(let i=0;i<=9;i++){let t=-Math.PI/2+i*Math.PI/9;h.push(V(.069+.055*Math.cos(t),.104+.052*Math.sin(t),0))}
@@ -555,7 +703,7 @@ function bakedFloorShadow(name,x,z,w,d,y,interior){
 bakedFloorShadow('awning and tree shade',0,-2.72,10.7,5.8,.074,false);
 bakedFloorShadow('warm interior contact shade',0,3.87,9.99,7.2,.135,true);
 for(const f of [...tables,...chairs])f.shade=shadow(f.x,f.z,f.root.name==='table'?1.37:.75,f.root.name==='table'?1.18:.70);
-for(let p of props)combine(p.root)
+for(let p of props){combine(p.root);if(p.kind==='coffee')coffeeInit(p)}
 for(let t of tables){const top=t.root.getChildMeshes().find(m=>m.material===mats.marble);if(top)top.setParent(null);combine(t.root);if(top)top.setParent(t.root)}
 for(let c of chairs){let woven=c.root.getChildMeshes().filter(o=>o.material===mats.weave);for(let a of woven)a.setParent(null);combine(c.root);for(let a of woven)a.setParent(c.root)}
 function combine(node){
@@ -666,7 +814,7 @@ function actor(id,style,x,z,waiter=false){
  }
  a.parts=[a.head,...a.arms,...a.fore,...a.legs,...a.shins];
  for(const n of [body,...a.parts])combine(n);
- root.position.set(x,.12,z);return a
+ root.position.set(x,.12,z);if(humanModels?.ready)humanModels.apply(a);return a
 }
 const spawn=[[-.9,-4.2],[.9,-4.1],[-.9,1.0],[.9,1.0]];
 const local=actor('local',1,...spawn[0]);local.root.setEnabled(false);
@@ -741,6 +889,7 @@ function releaseBody(o){if(o.grip)letGo(o);if(o.pulledBy)letGo(o.pulledBy);if(o.
 function resetRoom(){
  cafeAudio?.clearMotion()
  for(const s of fragments)s.shard.dispose();fragments.length=0
+ for(const d of coffeeEffects)d.mesh.dispose();coffeeEffects.length=0
  for(const a of people()){
   releaseBody(a);a.freeUntil=0;a.busy=false;a.hard=false;a.seat=null;a.pose='stand';a.grip=null;a.pulledBy=null;a.hold=null;a.hit=0;a.lastShock=-1;a.jx=a.jz=a.stagger=a.noSit=a.inX=a.inZ=0;a.netJoints=null;for(const n of a.parts)n.rotationQuaternion=null;a.wishX=a.wishZ=0;a.goal=null
   a.root.rotationQuaternion=originQ()
@@ -749,7 +898,7 @@ function resetRoom(){
  if(!ready)return
  for(const f of things){
   releaseBody(f);f.root.position.copyFrom(f.home);f.root.rotationQuaternion.copyFrom(Q.RotationYawPitchRoll(f.ang||0,0,0))
-  f.replaceAt=0;f.down=f.used=false;f.owner=f.goal=f.delivered=null;f.root.setEnabled(true)
+  f.replaceAt=0;f.down=f.used=false;f.owner=f.goal=f.delivered=null;f.root.setEnabled(true);coffeeReset(f)
   if(f.i<15){f.x=f.home.x;f.z=f.home.z}
  }
  npcs.forEach((a,i)=>{[a.x,a.z]=spots[i];a.mind=null;if(!a.waiter){a.seat=chairs[0];a.pose='sit'}})
@@ -1364,6 +1513,7 @@ function makeItemBody(f){
  })
 }
 function scatter(f,p){
+ if(f.liquid){coffeeDrip(f,f.liquid.fill);f.liquid.fill=0;f.liquid.mesh.setEnabled(false)}
  cafeAudio?.effect('break',p.x,p.z,.57)
  const floor=p.z<.2?.07:.13
  for(let i=0;i<7;i++){
@@ -1398,7 +1548,7 @@ function replenish(f){
   const p=V(x,1.425,5.86)
   if(props.some(o=>!o.used&&B.Vector3.DistanceSquared(p,o.root.position)<.17)||people().some(a=>dist(x,5.86,a)<.58))continue
   f.used=false;f.replaceAt=0;f.root.position.copyFrom(p);f.root.rotationQuaternion=originQ()
-  f.root.setEnabled(true);makeItemBody(f);return
+  f.root.setEnabled(true);coffeeReset(f);makeItemBody(f);return
  }
 }
 
@@ -1414,6 +1564,7 @@ function simulate(dt){
 
  for(const p of props){
   if(p.used){replenish(p);continue}
+  if(p.liquid)coffeeStep(p,dt)
   if(!p.rb||p.owner)continue
   if(p.crack){breakItem(p);continue}
   const v=p.root.position
@@ -1432,7 +1583,7 @@ function locate(f){
 
 function pass(x,z){if(x< -4.75||x>4.75||z< -5.3||z>7.03)return false;return !colliders.some(c=>Math.abs(x-c.x)<c.w/2+.21&&Math.abs(z-c.z)<c.d/2+.21)}
 function advance(a,dx,dz){if(pass(a.x+dx,a.z))a.x+=dx;if(pass(a.x,a.z+dz))a.z+=dz}
-const PUBLIC_CAFE='CAFE', CHANNEL_PREFIX='we-are-still-alive-cafe-v012:';
+const PUBLIC_CAFE='CAFE', CHANNEL_PREFIX='we-are-still-alive-cafe-v013:';
 let playing=false,room='',channel=null,client=null,online=false,players=[],host='',id='',start=0,roundEnd=0,ended=false,held=null,selected=null,camYaw=0,zoom=4.35,joy={x:0,y:0},keys={},moveId=null,origin=[0,0],lastNet=0,lastState=0,localTasks=[],completed=new Set(),lastToast=0;
 const taskPool=[
  {id:'chair',label:'Move a chair 70 cm and release'},
@@ -1496,6 +1647,12 @@ function listen(ch){
     else {f.root.position.copyFrom(f.goal.p);f.replaceAt=0}
    }
    f.used=!!row[8];f.owner=row[9];f.root.setEnabled(!f.used)
+   if(f.liquid&&Number.isInteger(row[10])&&row[10]>=0&&row[10]<=1000){
+    const fill=row[10]/1000,l=f.liquid;
+    if(!f.used&&fill<l.fill)coffeeDrip(f,l.fill-fill);
+    if(fill>l.fill+.05){l.slosh.set(0,0,0);l.budget=0}
+    l.fill=fill
+   }
   }
   held=props.find(p=>p.owner===id)||null
   for(const row of p.actors){
@@ -1643,7 +1800,8 @@ function tickWorld(dt,now){
   for(const f of things){smooth(f,k);if(f.i<15)locate(f)}
   for(const a of people()){smooth(a,k);const hip=a.root.position.add(V(0,.88,0).applyRotationQuaternion(a.root.rotationQuaternion));a.x=hip.x;a.z=hip.z}
  }
- updateChips(dt)
+ updateChips(dt);coffeeEffectsTick(dt)
+ for(const f of props)if(f.liquid)coffeeUpdate(f,dt)
  for(const f of pieces)f.shade.position.set(f.x,f.z<.2?.076:.137,f.z)
  for(const a of people())pose(a,dt)
  if(!online||!start||now-lastNet<112)return
@@ -1651,7 +1809,7 @@ function tickWorld(dt,now){
  if(host!==id){send('drive',{by:id,x:local.wishX,z:local.wishZ,yaw:local.yaw});return}
  const objects=[]
  for(const f of things){
-  const row=[f.i,...pack(f),+!!f.used,f.owner||null],str=row.join(',')
+  const row=[f.i,...pack(f),+!!f.used,f.owner||null];if(f.liquid)row.push(Math.round(f.liquid.fill*1000));const str=row.join(',')
   if(seq%15===0||str!==f.prev){objects.push(row);f.prev=str}
  }
  send('frame',{by:id,start,seq:++seq,objects,actors:people().map(a=>[a.id,...pack(a),a.yaw,a.vx,a.vz,+!!a.hard,a.seat?.i??-1,a.hold,a.links?a.parts.flatMap(l=>(l.rotationQuaternion||originQ()).asArray().map(n=>+n.toFixed(3))):null,+!!a.settled,+!!a.pulledBy])})
@@ -1791,6 +1949,6 @@ requestAnimationFrame(frame);window.addEventListener('resize',()=>engine.resize(
 const buttons=[$('enter')]
 buttons.forEach(b=>b.disabled=true);$('status').textContent='Opening the café…'
 window.LC_READY=Promise.resolve().then(()=>window.HavokPhysics({locateFile:()=> 'https://cdn.jsdelivr.net/npm/@babylonjs/havok@1.3.10/lib/umd/HavokPhysics.wasm'})).then(async module=>{
- window.LC_ART=await artReady;makeWorld(module);buttons.forEach(b=>b.disabled=false);$('status').textContent=''
+ window.LC_ART=await artReady;window.LC_HUMANS=await humanReady;if(humanModels?.ready)for(const a of [local,...npcs])humanModels.apply(a);makeWorld(module);buttons.forEach(b=>b.disabled=false);$('status').textContent=''
 }).catch(e=>{$('status').textContent='Physics failed to load. Reload to retry.';console.error(e);throw e})
 window.LC_DEBUG={scene,engine,props,tables,chairs,npcs,local,remote,cafeAudio,get state(){return {playing,online,room,players,start,ended,held:held?.id,completed:[...completed]}}};
