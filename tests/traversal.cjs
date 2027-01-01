@@ -18,7 +18,7 @@ const game=require('./harness.cjs'),assert=require('node:assert/strict')
   })()`)
   console.log(surface,result)
   if(surface==="counter")assert.ok(result.first>90&&result.onTop&&result.past)
-  else assert.ok(!result.entered&&result.push>.5)
+  else assert.ok(result.push>.5&&(!result.entered||result.first>=150&&!result.onTop),'free furniture moves first; a blocked empty table may trigger a late climb attempt')
   g.element('leave').onclick()
  }
  for(const direction of [-1,1]){

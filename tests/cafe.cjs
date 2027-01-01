@@ -3,7 +3,7 @@ const game=require('./harness.cjs'),assert=require('node:assert/strict')
  const g=await game(),run=g.go
  g.element('enter').onclick()
  run('syncAuthority();for(let i=0;i<40;i++)simulate(timestep)')
- run(`moveId=81;joy={x:.6,y:.1};local.x=-3;local.z=-3.65;act(local,'grab',props[11])`)
+ run(`moveId=81;joy={x:.6,y:.1};local.x=-3;local.z=-3.65;releaseBody(props[11]);props[11].root.position.set(-3,.90,-2.75);makeItemBody(props[11]);act(local,'grab',props[11])`)
  assert.ok(g.d.state.held)
  run(`actionStart({pointerId:82,button:0,preventDefault(){},currentTarget:{setPointerCapture(){}}})`)
  assert.ok(run('held===null&&moveId===81&&joy.x===.6'))

@@ -1,8 +1,8 @@
 const game=require('./harness.cjs'),assert=require('node:assert/strict');
 (async()=>{
  const g=await game({mobile:true});let p=g.d.performance;
- assert.equal(p.mobile,true);assert.equal(p.pixelBudget,240000);
- assert.ok(844*390/(p.scale*p.scale)<=240001);
+ assert.equal(p.mobile,true);assert.equal(p.pixelBudget,200000);
+ assert.ok(844*390/(p.scale*p.scale)<=200001);
  for(let i=0;i<60;i++)g.tick(1000/60);
  assert.equal(g.d.performance.menuRenders,1,'loaded menu is a static frame');
  const base=g.d.performance.renders;

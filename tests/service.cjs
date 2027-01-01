@@ -5,6 +5,7 @@ const game=require('./harness.cjs'),assert=require('node:assert/strict');
  r("syncAuthority();releaseBody(local);local.x=chairs[6].x;local.z=chairs[6].z-.85;for(let i=0;i<40;i++)simulate(timestep);act(local,'sit',chairs[6]);for(let i=0;i<175;i++)simulate(timestep)");
  assert(r('local.seat===chairs[6]&&local.settled'));
  assert(r("props.filter(p=>p.serviceStock&&p.kind==='coffee').every(p=>p.liquid.fill===0)"));
+ assert(r("tables.slice(1).every(t=>!props.some(p=>['coffee','croissant'].includes(p.kind)&&!p.used&&dist(t.x,t.z,p.root.position)<.59))"),'empty tables begin without coffee or croissants');
  assert.equal(r('acceptOrder(local,"orderBoth")'),false,'orders cannot be accepted remotely');
  let offered=false,brew=false,filled=false,carriedCoffee=false,carriedBread=false,done=false,cupId,breadId;
  for(let i=0;i<60*140;i+=15){
@@ -23,7 +24,7 @@ const game=require('./harness.cjs'),assert=require('node:assert/strict');
    if(state.fill>.15&&state.fill<.85)filled=true;
   }
   if(state.phase==='deliver'&&state.item===cupId&&state.owner==='npc2')carriedCoffee=true;
-  if(state.phase==='deliver'&&state.item?.startsWith('serviceBread')&&state.owner==='npc2'){carriedBread=true;breadId=state.item}
+  if(state.phase==='deliver'&&state.item?.startsWith('bread')&&state.owner==='npc2'){carriedBread=true;breadId=state.item}
   if(offered&&!state.phase){done=true;break}
  }
  assert(offered&&brew&&filled&&carriedCoffee&&carriedBread&&done,'waiter approached, took order, brewed into real cup and carried both items');
