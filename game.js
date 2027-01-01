@@ -4,6 +4,10 @@ const cafeAudio=window.CafeAudio?.create();
 const mobileLight=!!(window.matchMedia?.('(pointer: coarse)')?.matches||window.navigator?.maxTouchPoints>0);
 if(!B){$('status').textContent='3D engine could not load. Please reload.';throw Error('Babylon unavailable')}
 const V=(x=0,y=0,z=0)=>new B.Vector3(x,y,z),canvas=$('view');
+// A compact espresso cup. Keep the same physical base relative to the
+// root, so existing saved placements stay valid while its proportions shrink.
+const CUP_SCALE=.8,CUP_BASE=.035,cupY=y=>CUP_BASE+(y-CUP_BASE)*CUP_SCALE;
+const cupPoint=(x,y,z)=>V(x*CUP_SCALE,cupY(y),z*CUP_SCALE),CUP_GRIP=cupPoint(.111,.104,0),CUP_LIP=cupPoint(0,.175,-.065);
 let engine;try{engine=new B.Engine(canvas,false,{preserveDrawingBuffer:false,stencil:false,antialias:false,powerPreference:'low-power',doNotHandleContextLost:false})}catch(error){$('status').textContent='WebGL is unavailable here. Open this game in Safari or another WebGL-enabled browser.';$('enter').disabled=true;throw error}
 const scene=new B.Scene(engine);scene.clearColor=new B.Color4(.12,.55,.87,1);scene.fogMode=B.Scene.FOGMODE_LINEAR;scene.fogStart=32;scene.fogEnd=91;scene.fogColor=new B.Color3(.63,.72,.77);scene.skipPointerMovePicking=true;
 const humanModels=window.CafeHumans?.create(B,scene),humanReady=humanModels?.load()||Promise.resolve(false);
@@ -260,9 +264,9 @@ for(let x of [1.6,2.7,3.8]){
 box('back counter shelf',2.85,1.77,7.18,3.55,.06,.30,'darkwood').cameraScreen='rear';
 box('espresso machine body',3.84,1.65,6.12,.74,.44,.48,'metal');box('espresso machine front',3.84,1.67,5.865,.67,.34,.04,'brass');box('machine top',3.84,1.89,6.1,.76,.055,.51,'metal');
 for(const dx of [-.18,.18]){cyl('espresso group head',3.84+dx,1.61,5.78,.13,.09,.15,'brass');rod('portafilter handle',V(3.84+dx,1.55,5.78),V(3.84+dx+.13,1.55,5.52),.02,'metal')}
-cyl('cup on espresso machine',3.69,1.99,6.1,.14,.14,.14,'white');cyl('cup on espresso machine',3.90,1.99,6.1,.14,.14,.14,'white');
+for(const x of [3.69,3.90])cyl('cup on espresso machine',x,1.92+.07*CUP_SCALE,6.1,.14*CUP_SCALE,.14*CUP_SCALE,.14*CUP_SCALE,'white');
 
-for(let i=0;i<6;i++)cyl('stacked coffee saucers',1.33+i*.23,1.84,7.12,.17,.052,.17,'white').cameraScreen='rear';
+for(let i=0;i<6;i++)cyl('stacked coffee saucers',1.33+i*.23,1.84,7.12,.17*CUP_SCALE,.052*CUP_SCALE,.17*CUP_SCALE,'white').cameraScreen='rear';
 box('mirror',-3.15,2.0,7.23,2.4,1.15,.08,'brass');box('glass',-3.15,2,7.16,2.22,1,.06,'window');
 for(let x of [-4.8,-2.8,-.98,.98,2.8,4.8]){box('column',x,1.6,-.1,.105,3.2,.12,'wood');for(let y of [.14,.78,2.78])box('trim',x,y,-.11,.15,.065,.15,'brass')}
 for(let x of [-3.88,-1.9,1.9,3.88]){box('parapet',x,.84,-.07,1.8,.09,.24,'oak');box('pane rail',x,2.47,-.05,1.8,.08,.15,'wood')}
@@ -586,7 +590,7 @@ function chair(x,z,ang){
 }
 // Coffee is a conserved fraction of the tapered interior. Plane heights and
 // available volume are measured along gravity in cup-local coordinates.
-const CUP={bottom:.052,top:.175,r0:.049,r1:.074,segments:16,full:.86};
+const CUP={bottom:cupY(.052),top:CUP_LIP.y,r0:.049*CUP_SCALE,r1:.074*CUP_SCALE,segments:16,full:.86};
 const cupColumns=Array.from({length:80},(_,i)=>{
  const a=i*2.39996323,r=CUP.r1*Math.sqrt((i+.5)/80);
  return [r*Math.cos(a),r*Math.sin(a),CUP.bottom+(CUP.top-CUP.bottom)*Math.max(0,(r-CUP.r0)/(CUP.r1-CUP.r0))]
@@ -596,7 +600,7 @@ const cupRings=[CUP.bottom,CUP.top].map((y,j)=>Array.from({length:CUP.segments},
 function cupShell(root){
  // The annular rim, tapered inner walls and sealed bottom make a real open
  // cavity (the old closed porcelain profile concealed the liquid entirely).
- const rings=[[.035,.052],[.055,.064],[.15,.078],[CUP.top,.083],[CUP.top,CUP.r1],[CUP.bottom,CUP.r0]],pos=[],idx=[],uv=[],n=CUP.segments;
+ const rings=[[CUP_BASE,.052*CUP_SCALE],[cupY(.055),.064*CUP_SCALE],[cupY(.15),.078*CUP_SCALE],[CUP.top,.083*CUP_SCALE],[CUP.top,CUP.r1],[CUP.bottom,CUP.r0]],pos=[],idx=[],uv=[],n=CUP.segments;
  for(const [j,[y,r]] of rings.entries())for(let k=0;k<n;k++){
   let a=2*Math.PI*k/n;pos.push(r*Math.cos(a),y,r*Math.sin(a));uv.push(k/n,j/(rings.length-1))
  }
@@ -682,7 +686,7 @@ function coffeeDrip(f,amount,reactive=ownerSim&&authority()){
  if(reactive)l.reactionBudget=(l.reactionBudget||0)+amount;
  l.budget+=amount;
  if(l.budget<.035||coffeeEffects.length>=36)return;
- const volume=l.budget,size=Math.min(.024,.010+Math.sqrt(volume)*.022),reactionVolume=reactive?Math.min(volume,l.reactionBudget||0):0;l.budget=0;l.reactionBudget=0;
+ const volume=l.budget,size=CUP_SCALE*Math.min(.024,.010+Math.sqrt(volume)*.022),reactionVolume=reactive?Math.min(volume,l.reactionBudget||0):0;l.budget=0;l.reactionBudget=0;
  const rim=coffeeRim(coffeeNormal(f)).point.applyRotationQuaternion(f.root.rotationQuaternion||B.Quaternion.Identity()).addInPlace(f.root.position);
  const droplet=sph('falling coffee',rim.x,rim.y,rim.z,size,size*1.65,size,coffeeMaterial,null,null,false);
  const v=(f.rb?f.rb.getLinearVelocity():f.holdVelocity||V()).scale(.42);v.y-=.20;
@@ -902,13 +906,13 @@ function coffeeUpdate(f,dt,force=false){
 function prop(kind,x,z,y,id){
  const root=new B.TransformNode(id,scene);root.position.set(x,y,z);const item={id,kind,root,x,z,y,owner:null,vy:0,vx:0,vz:0,active:false,used:false,stamp:0};
  if(kind==='coffee'){
-  item.saucer=profile('saucer resting on table',[[.001,.055,.055],[.012,.122,.122],[.031,.131,.131],[.045,.117,.117]],16,'white',root);item.saucer.scaling.y=.25;item.saucer.position.y=-.008;
+  item.saucer=profile('saucer resting on table',[[.001,.055,.055],[.012,.122,.122],[.031,.131,.131],[.045,.117,.117]].map(r=>r.map(v=>v*CUP_SCALE)),16,'white',root);item.saucer.scaling.y=.25;item.saucer.position.y=-.008;
   // Glazed porcelain, tapered cup, dark coffee below a narrow lip.
   cupShell(root);const lip=[];
-  for(let i=0;i<=16;i++){let t=i*Math.PI*2/16;lip.push(V(.081*Math.cos(t),.18,.081*Math.sin(t)))}
-  tube('cup rim',lip,.005,'white',root);const h=[];
-  for(let i=0;i<=9;i++){let t=-Math.PI/2+i*Math.PI/9;h.push(V(.069+.055*Math.cos(t),.104+.052*Math.sin(t),0))}
-  tube('porcelain handle',h,.011,'white',root);
+  for(let i=0;i<=16;i++){let t=i*Math.PI*2/16;lip.push(cupPoint(.081*Math.cos(t),.18,.081*Math.sin(t)))}
+  tube('cup rim',lip,.005*CUP_SCALE,'white',root);const h=[];
+  for(let i=0;i<=9;i++){let t=-Math.PI/2+i*Math.PI/9;h.push(cupPoint(.069+.055*Math.cos(t),.104+.052*Math.sin(t),0))}
+  tube('porcelain handle',h,.011*CUP_SCALE,'white',root);
  }else if(kind==='croissant'){
   item.bites=0;item.biteForms=[];
   for(let bite=0;bite<3;bite++){
@@ -1473,7 +1477,7 @@ function makeWorld(module){
  const legs=[]
  for(const x of [-.22,.22])for(const z of [-.2,.2])legs.push(boxShape(x,.23,z,.058,.46,.058))
  const chairShape=compound([...legs,boxShape(0,.49,0,.53,.08,.51),boxShape(0,.83,-.235,.53,.64,.06)],.56)
- const makeProps=()=>({saucepan:compound([cylinder(.008,.14,.15),boxShape(.235,.12,0,.23,.045,.048)],.59),plate:cylinder(.008,.039,.155),bottle:cylinder(.005,.34,.058),cloth:boxShape(0,.024,0,.23,.048,.19),coffee:cylinder(.035,.145,.085),croissant:boxShape(0,.066,.035,.31,.13,.15),spoon:boxShape(0,.021,.015,.065,.042,.27),paper:boxShape(0,.02,0,.30,.04,.43),plant:cylinder(0,.35,.14),tray:cylinder(.01,.06,.31),broom:compound([cylinder(.07,1.15,.022),boxShape(0,.048,0,.30,.095,.08)],.82,.025)})
+ const makeProps=()=>({saucepan:compound([cylinder(.008,.14,.15),boxShape(.235,.12,0,.23,.045,.048)],.59),plate:cylinder(.008,.039,.155),bottle:cylinder(.005,.34,.058),cloth:boxShape(0,.024,0,.23,.048,.19),coffee:cylinder(CUP_BASE,.145*CUP_SCALE,.085*CUP_SCALE),croissant:boxShape(0,.066,.035,.31,.13,.15),spoon:boxShape(0,.021,.015,.065,.042,.27),paper:boxShape(0,.02,0,.30,.04,.43),plant:cylinder(0,.35,.14),tray:cylinder(.01,.06,.31),broom:compound([cylinder(.07,1.15,.022),boxShape(0,.048,0,.30,.095,.08)],.82,.025)})
  const shapes=makeProps(),heldShapes=makeProps()
  // A newspaper flexes rather than forcing a seated person off balance.
  heldShapes.paper.dispose();heldShapes.paper=boxShape(0,.02,0,.15,.025,.20);
@@ -1494,7 +1498,7 @@ function makeWorld(module){
   }
   f.shape=f.table?tabletop:i<15?chairShape:shapes[f.kind]
   if(i>=15)f.heldShape=heldShapes[f.kind]
-  f.mass=f.table?7:i<15?2.7:({coffee:.36,croissant:.12,spoon:.09,plant:1.8,paper:.14,tray:.85,broom:.48,saucepan:.8,plate:.35,bottle:.55,cloth:.12})[f.kind]
+  f.mass=f.table?7:i<15?2.7:({coffee:.36*CUP_SCALE**3,croissant:.12,spoon:.09,plant:1.8,paper:.14,tray:.85,broom:.48,saucepan:.8,plate:.35,bottle:.55,cloth:.12})[f.kind]
   f.homeRotation=f.kind==='broom'?Q.RotationYawPitchRoll(Math.PI/2,Math.PI/2,0):Q.RotationYawPitchRoll(f.ang||0,0,0);
   f.root.rotationQuaternion=f.homeRotation.clone()
  }
@@ -1507,7 +1511,7 @@ function resetRoom(){
  for(const s of fragments)s.shard.dispose();fragments.length=0
  for(const d of coffeeEffects)d.mesh.dispose();coffeeEffects.length=0
  for(const a of people()){
-  releaseBody(a);a.freeUntil=0;a.busy=false;a.hard=false;a.seat=null;a.pose='stand';a.grip=null;a.pulledBy=null;a.hold=null;a.use=null;a.usePose=0;a.useStart=0;a.hit=0;a.lastShock=-1;a.jx=a.jz=a.stagger=a.noSit=a.inX=a.inZ=0;a.netJoints=null;for(const n of a.parts)n.rotationQuaternion=null;a.wishX=a.wishZ=0;a.goal=null;a.serviceReach=null;a.servicePath=null;a.sweepTarget=null;a.lastSweep=-1;a.furnitureTask=null;a.furnitureRetry=0;a.voiceMemory=null;a.splashMemory=null;a.customerOrdered=false;a.waiterVisit=null;a.waiterChair=-1;a.waiterVisitSerial=0;a.waiterGreeted=false
+  releaseBody(a);a.freeUntil=0;a.busy=false;a.hard=false;a.seat=null;a.pose='stand';a.grip=null;a.pulledBy=null;a.hold=null;a.use=null;a.usePose=0;a.useStart=0;a.hit=0;a.lastShock=-1;a.jx=a.jz=a.stagger=a.noSit=a.inX=a.inZ=0;a.netJoints=null;for(const n of a.parts)n.rotationQuaternion=null;a.wishX=a.wishZ=0;a.goal=null;a.serviceReach=null;a.servicePath=null;a.sweepTarget=null;a.lastSweep=-1;a.furnitureTask=null;a.furnitureRetry=0;a.voiceMemory=null;a.splashMemory=null;a.customerOrdered=false;a.customerOrderTable=null;a.customerOrderUntil=0;a.waiterVisit=null;a.waiterChair=-1;a.waiterVisitSerial=0;a.waiterGreeted=false;a.callGesture=null
   a.root.rotationQuaternion=originQ()
  }
  held=null;accum=elapsed=seq=0;received=-1;ownerSim=false
@@ -1918,6 +1922,26 @@ function armAngles(a,side,target,yaw){
  const angles=v=>{v=v.normalize().applyRotationQuaternion(q.conjugate());return [Math.atan2(-v.z,-v.y),Math.asin(clamp(v.x,-.96,.96))]};
  return [angles(elbow.subtract(s)),angles(end.subtract(elbow))]
 }
+// A restrained, physically articulated signal for the waiter. This is
+// independent of drink/eat/reading state; it never releases a held item.
+function beginCallGesture(a){
+ a.callGesture={at:elapsed,chair:a.seat}
+}
+function callGesturePose(a,item){
+ const g=a.callGesture;
+ if(!g)return null;
+ const t=elapsed-g.at;
+ if(t<0||t>=1.85||a.hard||a.pulledBy||a.grip||a.busy||!a.seat||a.seat!==g.chair){a.callGesture=null;return null}
+ const smooth=x=>{x=clamp(x,0,1);return x*x*(3-2*x)};
+ const amount=smooth(t/.48)*smooth((1.85-t)/.56);
+ const wave=Math.sin(clamp((t-.48)/.8,0,1)*Math.PI*2)*amount;
+ const twoHands=item&&(item.kind==='tray'||item.kind==='plant'||item.kind==='paper'&&a.use==='read');
+ const waiter=npcs.find(n=>n.waiter),delta=waiter?Math.atan2(waiter.x-a.x,waiter.z-a.z)-a.yaw:0;
+ const turn=clamp(Math.atan2(Math.sin(delta),Math.cos(delta)),-.52,.52);
+ // Busy hands stay where they are; a glance and small nod still signal.
+ // Do not change the head target while a sip or bite needs mouth contact.
+ return {amount,wave,side:twoHands?0:-1,turn:a.use==='drink'||a.use==='eat'?null:turn}
+}
 function pastryRotation(yaw,pose=0){return Q.RotationYawPitchRoll(yaw,-.22*pose,-.13*pose)}
 function pastryGrip(){return V(.108,.051,.018)}
 function pastryTip(f){return V(-.12+.090*(f.bites||0),.067,.053)}
@@ -1929,7 +1953,7 @@ function heldTargets(a,f,yaw){
   right=world(V(.23,y,z));left=world(V(-.23,y,z))
  }
  if(f.kind==='coffee'&&a.use==='drink'){
-  const rot=Q.RotationYawPitchRoll(actorYaw(a),sipTilt(a),0),mouth=mouthPoint(a),lip=V(0,.175,-.065),handle=V(.111,.104,0);
+  const rot=Q.RotationYawPitchRoll(actorYaw(a),sipTilt(a),0),mouth=mouthPoint(a),lip=CUP_LIP,handle=CUP_GRIP;
   const target=mouth.add(handle.subtract(lip).applyRotationQuaternion(rot));
   right=B.Vector3.Lerp(right,target,a.usePose||0);a.sipTarget=right
  }
@@ -2127,6 +2151,7 @@ function drive(a,dt){
   steer(b,q,Q.RotationYawPitchRoll(yaw+.105*roll,pitch,.065*roll),strength*(a.stagger>elapsed?.09:.36),a.hard?4:7)
   a.sipTarget=null;
   const item=a.hold&&!a.grip&&!a.hard&&!step?heldProp(a):null,targets=item?heldTargets(a,item,yaw):a.waiter&&a.furnitureTask&&a.grip&&!a.hard&&!step?furnitureHands(a,yaw):a.serviceReach&&!a.hard&&!step?{right:armAngles(a,1,a.serviceReach,yaw)}:null;
+  const signal=callGesturePose(a,item);
   // A small damped physical hand motor corrects the angular solver when
   // the elbow is deeply flexed. No arm or cup teleport; contacts persist.
   if(a.sipTarget&&a.use==='drink'){
@@ -2194,7 +2219,18 @@ function drive(a,dt){
     facing+=clamp(Math.atan2(Math.sin(delta),Math.cos(delta)),-.73,.73)
     if(look.hard||look.down)x=.27
    }
-   steer(l.b,l.n.rotationQuaternion,Q.RotationYawPitchRoll(facing,x,z),Math.max(crawl*.43,strength*(aim?.76:c?.65:moving?.62:.38)),aim||c||moving?12:8)
+   let target=Q.RotationYawPitchRoll(facing,x,z)
+   if(signal&&i===0&&signal.turn!==null){
+    target=Q.Slerp(target,Q.RotationYawPitchRoll(yaw+signal.turn,-.055+.13*signal.wave,0),signal.amount)
+   }
+   if(signal&&signal.side===-1&&(i===1||i===2)&&!aim){
+    // Elbow bent, hand at cheek height and away from the table. Derive
+    // forearm rotation from shoulder using the elbow's physical hinge.
+    const raised=Q.RotationYawPitchRoll(yaw,-1.76,-.43-.10*signal.wave)
+    const gesture=i===1?raised:raised.multiply(Q.RotationAxis(V(1,0,0),-1.12+.11*signal.wave));
+    target=Q.Slerp(target,gesture,signal.amount)
+   }
+   steer(l.b,l.n.rotationQuaternion,target,Math.max(crawl*.43,strength*(aim?.76:c?.65:moving?.62:.38)),aim||c||moving?12:8)
   }
  }
  a.previous=b.getLinearVelocity();a.inX=a.previous.x;a.inZ=a.previous.z
@@ -2362,7 +2398,7 @@ function gripTransform(f,a,physical=true){
   if(reading)scale=clamp(span/.46,.78,1.18)
  }else if(f.kind==='coffee'){
   const e=a.root.rotationQuaternion?.toEulerAngles()||V(),drinking=a.use==='drink';
-  rot=Q.RotationYawPitchRoll(yaw,drinking?sipTilt(a):clamp(e.x*.48,-.18,.18),clamp(e.z*.48,-.18,.18));grip=V(.111,.104,0)
+  rot=Q.RotationYawPitchRoll(yaw,drinking?sipTilt(a):clamp(e.x*.48,-.18,.18),clamp(e.z*.48,-.18,.18));grip=CUP_GRIP
  }else if(f.kind==='croissant'){
   rot=pastryRotation(yaw,a.use==='eat'?a.usePose||0:0);grip=pastryGrip()
  }else if(f.kind==='paper'){
@@ -2397,7 +2433,7 @@ function gripTransform(f,a,physical=true){
 function carry(f,a,dt){
  let g=gripTransform(f,a,true);
  if(f.kind==='coffee'){
-  const age=elapsed-a.useStart,mouth=mouthPoint(a),lip=g.position.add(V(0,.175,-.065).applyRotationQuaternion(g.rotation));
+  const age=elapsed-a.useStart,mouth=mouthPoint(a),lip=g.position.add(CUP_LIP.applyRotationQuaternion(g.rotation));
   const near=B.Vector3.Distance(lip,mouth)<.14,active=a.use==='drink'&&age>=.68&&age<=1.98;
   const tilt=near&&active&&f.sipRemaining>0&&f.liquid.fill>.001?-clamp(.12+1.30*(1-f.liquid.fill),.28,1.4):0;
   a.sipAngle=(a.sipAngle||0)+(tilt-(a.sipAngle||0))*(1-Math.exp(-dt*12));
@@ -2431,7 +2467,7 @@ function carry(f,a,dt){
  }
  f.drinking=f.sipContact=false;
  if(f.kind==='coffee'&&a.use==='drink'&&!a.hard&&!a.pulledBy&&!a.grip){
-  const age=elapsed-a.useStart,lip=g.position.add(V(0,.175,-.065).applyRotationQuaternion(g.rotation)),gap=B.Vector3.Distance(lip,mouthPoint(a));
+  const age=elapsed-a.useStart,lip=g.position.add(CUP_LIP.applyRotationQuaternion(g.rotation)),gap=B.Vector3.Distance(lip,mouthPoint(a));
   f.sipContact=age>=.68&&age<=2.34&&gap<.15;
   f.drinking=f.sipContact&&age<=1.98&&gap<.125&&Math.abs(a.sipAngle||0)>.16
  }
@@ -2530,8 +2566,8 @@ function scatter(f,p){
  const floor=levelFloor(p.x,p.z,p.y)
  for(let i=0;i<7;i++){
   if(fragments.length>=56){fragments[0].shard.dispose();fragments.shift()}
-  const angle=(i+.18*f.i)*2.4,r=.44+(i%4)*.33
-  const shard=box('chip',p.x,floor+.05,p.z,.045+.014*(i%3),.022,.085,f.kind==='coffee'?'white':i<5?'oak':'leaf',null,V(0,angle,0),false)
+  const angle=(i+.18*f.i)*2.4,r=.44+(i%4)*.33,scale=f.kind==='coffee'?CUP_SCALE:1
+  const shard=box('chip',p.x,floor+.05,p.z,(.045+.014*(i%3))*scale,.022*scale,.085*scale,f.kind==='coffee'?'white':i<5?'oak':'leaf',null,V(0,angle,0),false)
   fragments.push({shard,floor,v:V(Math.sin(angle)*r,.72+.24*(i%5),Math.cos(angle)*r),life:120})
  }
 }
@@ -2704,7 +2740,7 @@ function cafeSnapshot(){
  });
  // Persist settled physical mess. Mid-air effects and actor identities are
  // transient; held items retain their actual last position but not ownership.
- return {version:1,objects,npcs:npcs.map(a=>({id:a.id,x:a.x,z:a.z,yaw:a.yaw,seat:a.seat?.i??-1,customerOrdered:!!(a.customerOrdered||a.mind?.customer?.ordered)})),
+ return {version:1,objects,npcs:npcs.map(a=>({id:a.id,x:a.x,z:a.z,yaw:a.yaw,seat:a.seat?.i??-1,customerOrdered:!!a.customerOrdered,customerOrderTable:a.customerOrderTable??null,customerOrderRemaining:Math.max(0,Math.min(120,(a.customerOrderUntil||0)-elapsed))})),
   puddles:coffeeEffects.filter(d=>d.puddle&&d.life>0).slice(0,36).map(d=>({p:vectorRow(d.mesh.position),size:d.size,volume:d.volume,life:d.life,support:d.support?saveKey(d.support):null,local:d.local?vectorRow(d.local):null,diameter:d.mesh.scaling.x})),
   chips:fragments.filter(d=>d.still&&d.life>0).slice(0,56).map(d=>({p:vectorRow(d.shard.position),size:vectorRow(d.shard.scaling),yaw:d.shard.rotation.y,life:d.life,material:d.shard.material.name}))
  }
@@ -2742,6 +2778,8 @@ function restoreCafeWorld(state){
   const a=npcs.find(n=>n.id===row?.id);
   if(!a)continue;
   a.customerOrdered=row.customerOrdered===true;
+  a.customerOrderTable=Number.isInteger(row.customerOrderTable)&&tables.some(t=>t.i===row.customerOrderTable)?row.customerOrderTable:null;
+  a.customerOrderUntil=elapsed+clamp(Number(row.customerOrderRemaining)||0,0,120);
   if(![row.x,row.z,row.yaw].every(Number.isFinite)||!pass(row.x,row.z))continue;
   a.x=row.x;a.z=row.z;a.yaw=row.yaw;a.seat=null;a.pose='stand';a.mind=null;
   const chair=chairs.find(c=>c.i===row.seat);
@@ -2883,7 +2921,7 @@ function listen(ch){
    
    
   }
-  if(p.customerOrdered===true){const customer=npcs.find(n=>!n.waiter);if(customer)customer.customerOrdered=true}
+  if(p.customerOrdered===true){const customer=npcs.find(n=>!n.waiter);if(customer){customer.customerOrdered=true;if(Number.isInteger(p.customerOrderTable)&&tables.some(t=>t.i===p.customerOrderTable)){customer.customerOrderTable=p.customerOrderTable;customer.customerOrderUntil=elapsed+clamp(Number(p.customerOrderRemaining)||0,0,120)}}}
   if(p.service&&typeof p.service.customer==='string'&&Number.isInteger(p.service.chair)&&Number.isInteger(p.service.table)&&['approach','offer','stock','machine','positionCup','brew','deliver','place'].includes(p.service.phase)){
    service={...p.service,until:elapsed+clamp(Number(p.service.remaining)||0,0,90),since:elapsed-clamp(Number(p.service.age)||0,0,90)}
   }else service=null;
@@ -3018,7 +3056,8 @@ function stockFor(bit){return props.find(p=>stockReady(p,bit))
 }
 // Each human café visit admits one spontaneous greeting, even if the
 // guest stands or changes chairs. After that only an explicit call creates another
-// request. Keep a seating serial so delayed service cannot target a new sit.
+// request. Seating serials validate offers only; once accepted, an order
+// belongs to the original physical table, not to the customer's pose.
 function newWaiterVisit(a,c){
  if(a.id.startsWith('npc'))return;
  a.waiterVisitSerial=(a.waiterVisitSerial||0)+1;
@@ -3029,9 +3068,16 @@ function waiterVisitState(a){
  if(a.waiterChair!==a.seat.i||!['first','called','visited'].includes(a.waiterVisit))newWaiterVisit(a,a.seat);
  return a.waiterVisit
 }
+function acceptedService(s=service){
+ return !!s&&['stock','machine','positionCup','brew','deliver','place'].includes(s.phase)
+}
 function hasService(a){
- return !!(service&&service.customer===a.id&&service.chair===a.seat?.i&&
-  (a.id.startsWith('npc')||!Number.isInteger(service.visit)||service.visit===a.waiterVisitSerial))
+ if(!a||!service||service.customer!==a.id)return false;
+ // While preparing or delivering, the waiter remembers who ordered and
+ // which table they chose. Standing, a fall, or another seat is not a cancellation.
+ if(acceptedService())return true;
+ return service.chair===a.seat?.i&&
+  (a.id.startsWith('npc')||!Number.isInteger(service.visit)||service.visit===a.waiterVisitSerial)
 }
 function wantsService(a,waiter){
  if(a===waiter||!a.seat||a.hard||a.pulledBy||!tableOfChair(a.seat))return false;
@@ -3041,7 +3087,7 @@ function wantsService(a,waiter){
 function callWaiter(a){
  if(!authority()||!a||a.id.startsWith('npc')||!a.seat||a.hard||a.pulledBy||a.busy||!tableOfChair(a.seat)||
     waiterVisitState(a)!=='visited'||hasService(a))return false;
- a.waiterVisit='called';servedAt.delete(a.id);waitingSince.set(a.id,elapsed-2.2);return true
+ a.waiterVisit='called';servedAt.delete(a.id);waitingSince.set(a.id,elapsed-2.2);beginCallGesture(a);return true
 }
 function markWaiterGreeting(){
  const a=orderCustomer();
@@ -3067,7 +3113,10 @@ function acceptOrder(a,op){
  if(!authority()||!serviceOffer(a))return false;
  const mask=op==='orderBoth'?3:op==='orderCoffee'?1:2;
  if((orderMask(a)&mask)!==mask)return false;
- markWaiterGreeting();service.mask=mask;service.item=-1;service.phase='stock';service.since=elapsed;service.until=elapsed+40;
+ markWaiterGreeting();
+ const table=orderTable(),chair=things[service.chair];
+ service.side=table&&chair?Math.atan2(chair.x-table.x,chair.z-table.z):0;
+ service.mask=mask;service.item=-1;service.phase='stock';service.since=elapsed;service.until=elapsed+40;
  const waiter=npcs.find(n=>n.waiter);waiter.servicePath=null;return true
 }
 function servicePhase(phase,timeout=35){
@@ -3081,7 +3130,10 @@ function finishService(a,waiter){
  waiter.serviceReach=null;waiter.servicePath=null;service=null
 }
 function servicePosition(a,t,c,serving=false){
- const base=Math.atan2(c.x-t.x,c.z-t.z),customer=orderCustomer()||c;
+ const base=serving&&Number.isFinite(service?.side)?service.side:Math.atan2(c.x-t.x,c.z-t.z);
+ // Once the order is placed the destination is the table, even if no one
+ // is sitting there. Do not plan a route against the customer's new position.
+ const customer=serving?t:orderCustomer()||c;
  const candidates=[];
  const add=(x,z)=>{
   const gap=dist(x,z,customer);
@@ -3129,9 +3181,18 @@ function serveCustomer(waiter){
   }
   if(!service)return false
  }
- const c=orderCustomer(),t=orderTable(),chair=things[service.chair];
- if(!c||!hasService(c)||c.seat!==chair||c.hard||!t||t.down||chair.down||dist(t.x,t.z,chair)>SERVICE_TABLE_REACH+.10||elapsed>service.until){finishService(c,waiter);return false}
+ const c=orderCustomer(),t=orderTable(),chair=things[service.chair],accepted=acceptedService();
+ // A conversation still requires the same seat/visit and a nearby intact
+ // table. Do not apply these conversational checks once a meal was accepted.
+ if(!t||elapsed>service.until||!accepted&&(!c||!chair||!hasService(c)||c.seat!==chair||c.hard||t.down||chair.down||dist(t.x,t.z,chair)>SERVICE_TABLE_REACH+.10)){finishService(c,waiter);return false}
  waiter.mind.mode='service';let phase=service.phase,f=orderItem();
+ // A waiter cannot set dishes on a fallen tabletop. Preparation can still
+ // proceed; delivery waits for the real table to become usable again.
+ if(accepted&&t.down&&(phase==='deliver'||phase==='place')){
+  waiter.wishX=waiter.wishZ=0;waiter.serviceReach=null;
+  if(phase==='place')servicePhase('deliver',45);
+  return true
+ }
  if(phase==='approach'||phase==='deliver'){
   if(phase==='deliver'&&f?.owner!==waiter.id){finishService(c,waiter);return false}
   // Do not wait for an arbitrary waypoint once he is already close enough
@@ -3139,7 +3200,7 @@ function serveCustomer(waiter){
   if(phase==='approach'&&physicalOffer(c,waiter,OFFER_ENTER)){
    waiter.wishX=waiter.wishZ=0;waiter.yaw=Math.atan2(c.x-waiter.x,c.z-waiter.z);servicePhase('offer',30);return true
   }
-  const pos=servicePosition(waiter,t,chair,phase==='deliver');
+  const pos=servicePosition(waiter,t,chair||t,phase==='deliver');
   if(!pos){waiter.wishX=waiter.wishZ=0;return true}
   if(!serviceWalk(waiter,...pos,.94,phase==='deliver'?.18:.20))return true;
   waiter.yaw=Math.atan2(t.x-waiter.x,t.z-waiter.z);
@@ -3176,7 +3237,7 @@ function serveCustomer(waiter){
  }
  if(phase==='positionCup'){
   if(f?.owner!==waiter.id){finishService(c,waiter);return false}
-  waiter.yaw=0;waiter.serviceReach=COFFEE_SPOT.add(V(.11,.12,0));
+  waiter.yaw=0;waiter.serviceReach=COFFEE_SPOT.add(CUP_GRIP);
   if(elapsed-service.since>.72&&placeService(waiter,f,COFFEE_SPOT)){servicePhase('brew',BREW_SECONDS+3)}
   return true
  }
@@ -3190,9 +3251,9 @@ function serveCustomer(waiter){
  if(phase==='place'){
   if(!f||f.owner!==waiter.id){finishService(c,waiter);return false}
   const p=tableSurface(t,waiter,f);
-  waiter.yaw=Math.atan2(p.x-waiter.x,p.z-waiter.z);waiter.serviceReach=p.add(f.kind==='coffee'?V(.10,.11,0):V(0,.07,0));
+  waiter.yaw=Math.atan2(p.x-waiter.x,p.z-waiter.z);waiter.serviceReach=p.add(f.kind==='coffee'?CUP_GRIP:V(0,.07,0));
   if(elapsed-service.since>.72&&placeService(waiter,f,p)){
-   f.delivered=c.id;service.mask&=~(f.kind==='coffee'?1:2);service.item=-1;
+   f.delivered=service.customer;service.mask&=~(f.kind==='coffee'?1:2);service.item=-1;
    if(service.mask)servicePhase('stock',45);else finishService(c,waiter)
   }
   return true
@@ -3500,7 +3561,7 @@ function waiterFurnitureTask(a){
 // objects drive a quiet sequence of short activities and ordinary pauses.
 function customerState(a){
  const m=a.mind??={next:0,seen:new Map(),mode:'rest'};
- return m.customer??={next:elapsed+3,orderAfter:elapsed+12,readAfter:elapsed+7,readUntil:0,placing:null,seatRetry:0};
+ return m.customer??={next:elapsed+3,orderAfter:elapsed+12,readAfter:elapsed+7,readUntil:0,placing:null,seatRetry:0,table:null,avoid:new Map()};
 }
 function customerTableItems(a,t){
  if(!t||t.down)return [];
@@ -3517,12 +3578,15 @@ function customerTableItems(a,t){
 function customerNeedsOrder(a){
  if(a.waiter||!a.id.startsWith('npc')||!a.seat||!a.settled||a.hard||a.hold||a.use)return 0;
  const m=customerState(a);
- if(a.customerOrdered||m.ordered||elapsed<m.orderAfter)return 0;
- const items=customerTableItems(a,tableOfChair(a.seat));
+ const table=tableOfChair(a.seat);
+ if(!table||elapsed<m.orderAfter||(a.customerOrderTable===table.i&&elapsed<(a.customerOrderUntil||0)))return 0;
+ const items=customerTableItems(a,table);
  // Do not monopolize finite stock by continually ordering while food or
  // coffee from the last visit remains on the table.
  if(items.some(f=>f.kind==='coffee'&&f.liquid.fill>.06||f.kind==='croissant'&&(f.bites||0)<3))return 0;
- if(!m.readOnce&&items.some(f=>f.kind==='paper'))return 0;
+ // Prefer a first leisurely look at the paper, but a paper that cannot
+ // be reached must never block a future order indefinitely.
+ if(!m.readOnce&&elapsed<m.orderAfter+35&&items.some(f=>f.kind==='paper'))return 0;
  let mask=0;
  // Keep the final item in each finite service stock for a human customer.
  if(props.filter(f=>stockReady(f,COFFEE_ORDER)).length>1)mask|=1;
@@ -3533,12 +3597,12 @@ function calmCustomer(a,mind){
  const m=customerState(a);
  a.wishX=a.wishZ=0;
  if(!a.seat){
-  a.serviceReach=null;m.placing=null;
+  a.serviceReach=null;m.placing=null;m.place=null;m.placeSince=null;m.reading=false;if(a.use)endUse(a);
   if(elapsed<m.seatRetry)return;
-  const vacant=c=>!c.down&&!c.pulledBy&&tableOfChair(c)&&!people().some(o=>o!==a&&(o.seat===c||!o.id.startsWith('npc')&&dist(c.x,c.z,o)<.73));
+  const vacant=c=>!c.down&&!c.pulledBy&&(m.avoid.get(c)||0)<=elapsed&&tableOfChair(c)&&!people().some(o=>o!==a&&(o.seat===c||!o.id.startsWith('npc')&&dist(c.x,c.z,o)<.73));
   if(!m.chair||!vacant(m.chair)){
-   const home=chairs[0];m.chair=vacant(home)?home:chairs.filter(vacant).sort((l,r)=>dist(a.x,a.z,l)-dist(a.x,a.z,r))[0];
-   a.servicePath=null
+   m.chair=chairs.filter(vacant).sort((l,r)=>dist(a.x,a.z,l)-dist(a.x,a.z,r))[0];
+   m.seatSearchSince=elapsed;a.servicePath=null
   }
   const c=m.chair;if(!c){m.seatRetry=elapsed+3;return}
   mind.mode='seat';
@@ -3549,7 +3613,7 @@ function calmCustomer(a,mind){
    const p=c.root.position.add(v.applyRotationQuaternion(q)),d=dist(a.x,a.z,p);
    if(servicePass(p.x,p.z,a)&&d<best){best=d;goal=p}
   }
-  if(!goal){m.chair=null;m.seatRetry=elapsed+2;return}
+  if(!goal||elapsed-(m.seatSearchSince??elapsed)>28){m.avoid.set(c,elapsed+35);m.chair=null;m.seatRetry=elapsed+2;return}
   // Follow the existing obstacle-aware grid; never deliberately push through
   // furniture when a route is obstructed. A failed path simply waits/retries.
   if(serviceWalk(a,goal.x,goal.z,.61,.22)&&canSit(a,c)){sit(a,c);m.next=elapsed+3}
@@ -3559,30 +3623,39 @@ function calmCustomer(a,mind){
  // Let the physical chair settle before reaching for objects. A service
  // already in progress has priority over picking up another object.
  if(!a.settled)return;
+ const t=tableOfChair(a.seat);
+ if(!t){
+  // A displaced chair with no nearby table is not a useful café seat.
+  m.lostTableAt??=elapsed;a.serviceReach=null;
+  if(elapsed-m.lostTableAt>5){m.avoid.set(a.seat,elapsed+35);endUse(a);stand(a);m.chair=null;m.table=null;m.seatRetry=elapsed+1.4}
+  return
+ }
+ m.lostTableAt=null;
+ if(m.table!==t.i){
+  m.table=t.i;m.readOnce=false;m.place=null;m.placeSince=null;m.next=elapsed+2;m.readAfter=elapsed+4;m.orderAfter=elapsed+8;
+  // Legacy checkpoints used an irreversible ordered flag, never a timer.
+  // Treat it as a recent visit only; a genuinely different table is free.
+  if(a.customerOrdered&&a.customerOrderTable===null){a.customerOrderTable=t.i;a.customerOrderUntil=elapsed+80}
+ }
  if(serviceOffer(a)){
   const mask=customerNeedsOrder(a)&orderMask(a);
-  if(mask){act(a,mask===3?'orderBoth':mask===1?'orderCoffee':'orderCroissant');if(service?.mask){m.ordered=true;a.customerOrdered=true;m.orderAfter=Infinity}}
+  if(mask){act(a,mask===3?'orderBoth':mask===1?'orderCoffee':'orderCroissant');if(service?.mask){a.customerOrdered=true;a.customerOrderTable=t.i;a.customerOrderUntil=elapsed+120;m.orderAfter=elapsed+20}}
   return
  }
  if(service?.customer===a.id&&!a.hold)return;
- const t=tableOfChair(a.seat),item=heldProp(a);
+ const item=heldProp(a);
  if(a.use){
-  if(a.use==='read'&&elapsed>=m.readUntil){endUse(a);m.readOnce=true;m.placing=null;m.next=elapsed+.7}
+  if(a.use==='read'&&elapsed>=m.readUntil){endUse(a);m.readOnce=true;m.placing=null;m.next=elapsed+.7;m.readAfter=elapsed+40}
   return
  }
  if(item&&m.placing===item){
-  if(!t||t.down){
-   a.serviceReach=null;m.lostTableAt??=elapsed;
-   if(elapsed-m.lostTableAt>5){stand(a);m.chair=null;m.seatRetry=elapsed+2;m.lostTableAt=null;m.place=null}
-   return
-  }
-  m.lostTableAt=null;
-  if(item.kind==='coffee')m.place=m.place&&surface(t,m.place.x,m.place.z)?m.place:tableSurface(t,a,item);
+  if(item.kind==='coffee'&&!m.placeAttempt)m.place=m.place&&surface(t,m.place.x,m.place.z)?m.place:tableSurface(t,a,item);
   else if(!m.place||!surface(t,m.place.x,m.place.z)){
    // Use the nearer, right-hand side of the table; crossing the chest to a
    // distant placement makes a seated physical elbow reach unreliable.
    const angle=Math.atan2(a.x-t.x,a.z-t.z);
-   for(const d of [-.90,-.72,-.56,-.30,.28,0,.72]){
+   const offsets=[-.90,-.72,-.56,-.30,.28,0,.72],skip=(m.placeAttempt||0)%offsets.length;
+   for(const d of [...offsets.slice(skip),...offsets.slice(0,skip)]){
     const x=t.x+Math.sin(angle+d)*.45,z=t.z+Math.cos(angle+d)*.45,h=surface(t,x,z);
     if(!h||props.some(f=>f!==item&&!f.used&&!f.owner&&Math.abs(f.root.position.y-h)<.22&&dist(x,z,f.root.position)<.18))continue;
     m.place=V(x,h-(item.kind==='coffee'?.035:0),z);break
@@ -3598,10 +3671,10 @@ function calmCustomer(a,mind){
   const clear=!props.some(f=>f!==item&&!f.used&&!f.owner&&Math.abs(f.root.position.y-at.y)<.22&&dist(at.x,at.z,f.root.position)<.15);
   const base=h-(item.kind==='coffee'?.035:0);
   if(h&&near&&clear&&at.y>=base-.035&&at.y<base+.20&&(!item.holdVelocity||item.holdVelocity.lengthSquared()<.4)){
-   act(a,'drop');a.serviceReach=null;m.placing=null;m.place=null;m.placeSince=null;m.next=elapsed+4;m.readAfter=elapsed+8;
+   act(a,'drop');a.serviceReach=null;m.placing=null;m.place=null;m.placeSince=null;m.placeAttempt=0;m.next=elapsed+4;m.readAfter=Math.max(m.readAfter,elapsed+8);
   }
   m.placeSince??=elapsed;
-  if(elapsed-m.placeSince>4){m.place=null;m.placeSince=elapsed}
+  if(elapsed-m.placeSince>4){m.place=null;m.placeSince=elapsed;m.placeAttempt=(m.placeAttempt||0)+1}
   return
  }
  a.serviceReach=null;
@@ -3616,11 +3689,11 @@ function calmCustomer(a,mind){
   if(item.kind==='paper'&&!m.reading){
    act(a,'read',item);m.reading=true;m.readUntil=elapsed+11;return
   }
-  m.placing=item;m.place=null;m.placeSince=elapsed;m.reading=false;return
+  m.placing=item;m.place=null;m.placeSince=elapsed;m.placeAttempt=0;m.reading=false;return
  }
  m.reading=false;m.placing=null;m.place=null;
  const items=customerTableItems(a,t);
- const next=items.find(f=>f.kind==='coffee'&&f.liquid.fill>.045)||items.find(f=>f.kind==='croissant'&&(f.bites||0)<3)||elapsed>=m.readAfter&&items.find(f=>f.kind==='paper');
+ const next=items.find(f=>f.kind==='coffee'&&f.liquid.fill>.045)||items.find(f=>f.kind==='croissant'&&(f.bites||0)<3)||elapsed>=m.readAfter&&!customerNeedsOrder(a)&&items.find(f=>f.kind==='paper');
  if(next){
   act(a,'grab',next);
   if(next.owner===a.id){m.next=elapsed+.60;return}
@@ -3703,7 +3776,7 @@ function think(a,i){
    }
    const p=mind.returnPlace;
    if(p&&serviceWalk(a,p.x,5.13,.80,.25)){
-    a.yaw=Math.atan2(p.x-a.x,p.z-a.z);a.serviceReach=p.add(V(item.kind==='coffee'?.1:0,.10,0));
+    a.yaw=Math.atan2(p.x-a.x,p.z-a.z);a.serviceReach=p.add(item.kind==='coffee'?CUP_GRIP:V(0,.10,0));
     mind.returnSince||=elapsed;
     if(elapsed-mind.returnSince>.68&&placeService(a,item,p)){mind.cleanAfter=elapsed+4;mind.returnPlace=null;mind.returnSince=0;a.serviceReach=null}
    }
@@ -3732,7 +3805,7 @@ function think(a,i){
 
 }
 
-const espressoStream=cyl('espresso flowing into cup',3.66,1.584,5.77,.011,.05,.011,'coffee',null,null,false);espressoStream.setEnabled(false);
+const espressoStreamHeight=1.609-(COFFEE_SPOT.y+CUP.top),espressoStream=cyl('espresso flowing into cup',3.66,1.609-espressoStreamHeight/2,5.77,.011,espressoStreamHeight,.011,'coffee',null,null,false);espressoStream.setEnabled(false);
 function tickWorld(dt,now){
  tickWorldSave();syncAuthority()
  if(ownerSim){
@@ -3765,7 +3838,7 @@ function tickWorld(dt,now){
   if(full||str!==f.prev){objects.push(row);f.prev=str}
  }
  forceFullFrame=false
- send('frame',{by:id,start,seq:++seq,full,objects,kitchenDoor:Math.round(kitchenDoor.angle*1000),customerOrdered:npcs.some(a=>!a.waiter&&(a.customerOrdered||a.mind?.customer?.ordered)),voicesAt:Date.now(),voices:drainVoices(),service:service?{...service,available:service.phase==='offer'?availableOrderMask():0,offerReady:service.phase==='offer'&&physicalOffer(orderCustomer(),npcs.find(n=>n.waiter)),remaining:Math.max(0,service.until-elapsed),age:Math.max(0,elapsed-service.since)}:null,actors:people().map(a=>[a.id,...pack(a),a.yaw,a.vx,a.vz,+!!a.hard,a.seat?.i??-1,a.hold,a.links?a.parts.flatMap(l=>(l.rotationQuaternion||originQ()).asArray().map(n=>+n.toFixed(3))):null,+!!a.settled,+!!a.pulledBy,a.use||null,Math.round((a.usePose||0)*1000),Math.round((a.sipAngle||0)*1000),a.use==='sweep'?a.sweepTarget:null,waiterVisitState(a),a.waiterVisitSerial||0,!!a.waiterGreeted])})
+ send('frame',{by:id,start,seq:++seq,full,objects,kitchenDoor:Math.round(kitchenDoor.angle*1000),customerOrdered:npcs.some(a=>!a.waiter&&a.customerOrdered),customerOrderTable:npcs.find(a=>!a.waiter)?.customerOrderTable??null,customerOrderRemaining:Math.max(0,Math.min(120,(npcs.find(a=>!a.waiter)?.customerOrderUntil||0)-elapsed)),voicesAt:Date.now(),voices:drainVoices(),service:service?{...service,available:service.phase==='offer'?availableOrderMask():0,offerReady:service.phase==='offer'&&physicalOffer(orderCustomer(),npcs.find(n=>n.waiter)),remaining:Math.max(0,service.until-elapsed),age:Math.max(0,elapsed-service.since)}:null,actors:people().map(a=>[a.id,...pack(a),a.yaw,a.vx,a.vz,+!!a.hard,a.seat?.i??-1,a.hold,a.links?a.parts.flatMap(l=>(l.rotationQuaternion||originQ()).asArray().map(n=>+n.toFixed(3))):null,+!!a.settled,+!!a.pulledBy,a.use||null,Math.round((a.usePose||0)*1000),Math.round((a.sipAngle||0)*1000),a.use==='sweep'?a.sweepTarget:null,waiterVisitState(a),a.waiterVisitSerial||0,!!a.waiterGreeted])})
 }
 
 function reset(){worldSave=null;espressoStream.setEnabled(false);$('serviceActions').hidden=true;cancelInput();clearSelection();focus=null;lastView=0;moveId=null;joy={x:0,y:0};fingers.clear();angle=camYaw=0;elevation=pitch=.27;resetRoom();spawned=false;remote.forEach(a=>a.root.dispose());remote.clear();start=0;forceFullFrame=false;lastNet=0;lastState=0}

@@ -1,4 +1,4 @@
-# We Are Still Alive — v0.27
+# We Are Still Alive — v0.28
 A mobile-first, low-poly Parisian café physical simulation. No names or player badges appear in the 3D scene. Built with Babylon.js and Supabase Realtime; hosted on GitHub Pages.
 
 ## Play
@@ -131,3 +131,16 @@ The kitchen is a separate tiled restaurant workspace: open commercial stainless-
 The staircase action row and the special ascent/descent request have been removed, including their network handlers. Both desktop and mobile movement use the ordinary physical walking controller. Only narrow stairs have a locally reduced pace and limited movement-direction assistance, and no movement continues automatically when the joystick is released. The outer spiral rail is collidable. No database migration or reset is needed. Refresh all older browser tabs to use the same layout.
 
 `tests/annex.cjs` now exercises ordinary movement through the physical kitchen door and down and back up the stairs, as well as basement object persistence. `npm run test:annex-match` exercises the actual guest movement broadcasts, shared door animation, the guest's descent, host migration and persistent objects in an isolated café.
+
+
+### v0.28 — cups, table orders and café life
+
+The espresso cups are 20% smaller, including their real liquid cavity and handle, collision body, saucer and grip alignment. The base-to-table placement anchor is unchanged, so existing persisted cups remain on their actual supports. Sip and brew behavior uses the corresponding scaled rim and handle coordinates.
+
+A pending conversation still requires the same actual seat and visit, but an **accepted order belongs to the original table**. Standing up, walking away, sitting elsewhere or returning does not abandon the accepted preparation or delivery. The normal single-order guard prevents duplicate requests while the waiter is working. A toppled table cannot receive food or drinks until physically usable.
+
+Calling the waiter triggers a brief left-hand raise and wave with appropriate body language, or a small nod when using both hands. The existing physical joint stream replicates the movement; it requires no new UI or network event.
+
+The NPC customer now evaluates his current table, real nearby food/coffee/newspapers and available stock instead of being permanently marked as served after one order. He can relocate and order or resume ordinary activities after an appropriate pause, and leaves the final stock item for human customers. Chairs displaced away from all tables are reconsidered rather than becoming permanent idle seats.
+
+New regressions: cup geometry and physics, seated call gesture, NPC relocation and service continuity while standing or re-seating. The additional isolated live test is `npm run test:order-continuity-match`. No world reset or schema migration is required; the optional NPC visit fields remain compatible with older snapshots.

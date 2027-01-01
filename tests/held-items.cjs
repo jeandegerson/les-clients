@@ -5,7 +5,7 @@ const assert=require('node:assert/strict'),game=require('./harness.cjs');
  const cup="props.find(p=>p.kind==='coffee')",paper="props.find(p=>p.kind==='paper')";
  run(`(()=>{const f=${cup};releaseBody(f);f.root.position.set(local.x+.3,local.root.position.y+.9,local.z+.3);makeItemBody(f);act(local,'grab',f);for(let i=0;i<30;i++)simulate(timestep)})()`);
  assert(run('held&&held.kind==="coffee"&&!held.rb'));assert(run(cup+'.saucer.parent===tables[0].root'));
- const grip=run(`(()=>{const f=${cup};const handle=f.root.position.add(V(.111,.104,0).applyRotationQuaternion(f.root.rotationQuaternion));return B.Vector3.Distance(handle,handPoint(local,1,true))})()`);
+ const grip=run(`(()=>{const f=${cup};const handle=f.root.position.add(CUP_GRIP.applyRotationQuaternion(f.root.rotationQuaternion));return B.Vector3.Distance(handle,handPoint(local,1,true))})()`);
  assert(grip<1e-6,'cup handle attached to palm');
  run('for(let i=0;i<30;i++){local.wishZ=.7;simulate(timestep)}');assert(run('held&&!held.rb'));
  run('local.wishZ=0;act(local,"drop")');assert(run(cup+'.rb&&!'+cup+'.owner'));
