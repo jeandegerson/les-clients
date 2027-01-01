@@ -98,12 +98,16 @@ sph('hair back',0,1.715,-.08,.285,.225,.164,'hair',body)
 for(let i of [-1,1])sph('shoulder',i*.187,1.386,0,.233,.18,.25,coat,body);for(let j=0;j<8;j++)sph('locks',.099*Math.sin(j*.785),1.789+.02*Math.sin(j*3),.105*Math.cos(j*.785),.126,.105,.115,'hair',body)
 if(style%3===1&&!waiter){box('strap',.173,1.22,-.101,.035,.59,.052,'cream',body);box('tote',.216,.94,-.126,.146,.345,.234,'cream',body)}
 if(waiter)box('apron',0,.79,.14,.34,.57,.04,'white',body);
-a.arms=[];a.legs=[];a.shins=[];for(let i of [-1,1]){let arm=new B.TransformNode('arm',scene);arm.parent=body;arm.position.set(i*.235,1.39,0);cyl('sleeve',0,-.18,0,.145,.36,.15,coat,arm);cyl('forearm',0,-.42,0,.105,.20,.12,sk,arm);sph('hand',0,-.55,0,.12,.13,.11,sk,arm);a.arms.push(arm);let leg=new B.TransformNode('leg',scene);leg.parent=body;leg.position.set(i*.104,.88,0);cyl('trouser',0,-.19,0,.18,.41,.19,'pants',leg);let shin=new B.TransformNode('shin',scene);shin.parent=leg;shin.position.y=-.37;a.shins.push(shin);cyl('calf',0,-.165,0,.16,.35,.17,'pants',shin);box('shoe',0,-.42,.045,.17,.13,.29,'shoe',shin);a.legs.push(leg)}for(let n of [body,...a.arms,...a.legs,...a.shins])combine(n);root.position.set(x,.12,z);return a}
+a.head=new B.TransformNode('neck',scene);a.head.parent=body;a.head.position.y=1.53
+for(const m of body.getChildMeshes(true))if(m.position.y>1.54){m.parent=a.head;m.position.y-=1.53}
+a.fore=[];a.arms=[];a.legs=[];a.shins=[];for(let i of [-1,1]){let arm=new B.TransformNode('arm',scene);arm.parent=body;arm.position.set(i*.235,1.39,0);cyl('sleeve',0,-.18,0,.145,.36,.15,coat,arm);cyl('forearm',0,-.42,0,.105,.20,.12,sk,arm);sph('hand',0,-.55,0,.12,.13,.11,sk,arm);const fore=new B.TransformNode('elbow',scene);fore.parent=arm;fore.position.y=-.35
+for(const m of arm.getChildMeshes(true))if(m.position.y<-.35){m.parent=fore;m.position.y+=.35}
+a.fore.push(fore);a.arms.push(arm);let leg=new B.TransformNode('leg',scene);leg.parent=body;leg.position.set(i*.104,.88,0);cyl('trouser',0,-.19,0,.18,.41,.19,'pants',leg);let shin=new B.TransformNode('shin',scene);shin.parent=leg;shin.position.y=-.37;a.shins.push(shin);cyl('calf',0,-.165,0,.16,.35,.17,'pants',shin);box('shoe',0,-.42,.045,.17,.13,.29,'shoe',shin);a.legs.push(leg)}a.parts=[a.head,...a.arms,...a.fore,...a.legs,...a.shins];for(let n of [body,...a.parts])combine(n);root.position.set(x,.12,z);return a}
 const spawn=[[-.9,-4.2],[.9,-4.1],[-.9,1.0],[.9,1.0]];
 const local=actor('local',1,...spawn[0]);local.root.setEnabled(false);
 let spots=[[-3.8,2], [3.8,2.2],[-3.8,5.1],[3.8,-2.75],[1.2,5.0]];
 for(let i=0;i<5;i++){let a=actor('npc'+i,[2,4,7,6,0][i],...spots[i],i===4);a.phase=i*1.3;a.pose=i<4?'sit':'stand';a.yaw=i===1||i===3?-Math.PI/2:Math.PI/2;npcs.push(a)}
-function pose(a,dt){if(!playing)a.root.position.set(a.x,a.z<.2?.074:.136,a.z);a.body.position.y=a.pose==='sit'?-.31:.012*Math.abs(Math.sin(a.walk))*Math.min(1,Math.hypot(a.vx,a.vz));a.body.rotation.y=a.yaw-(a.root.rotationQuaternion?.toEulerAngles().y||0);let w=a.hard?0:Math.min(1,Math.hypot(a.vx,a.vz)/1.6);a.walk+=dt*(4+w*6);const s=Math.sin(a.walk)*w;a.body.rotation.z=s*.045+(a.hold?.06:0);a.body.rotation.x=w*.045;a.legs[0].rotation.x=a.pose==='sit'?-1.24:s*.62;a.legs[1].rotation.x=a.pose==='sit'?-1.24:-s*.62;a.shins.forEach((k,i)=>k.rotation.x=a.pose==='sit'?1.24:Math.max(0,s*(i?1:-1))*.55);a.arms[0].rotation.x=a.pose==='sit'?-.68:-s*.55;a.arms[1].rotation.x=a.hold?-1.08:a.pose==='sit'?-.68:s*.55;a.arms[0].rotation.z=0;a.arms[1].rotation.z=a.hold?-.13:0;armPose(a)}
+function pose(a,dt){if(!playing)a.root.position.set(a.x,a.z<.2?.074:.136,a.z);a.body.position.y=a.pose==='sit'?-.31:.012*Math.abs(Math.sin(a.walk))*Math.min(1,Math.hypot(a.vx,a.vz));a.body.rotation.y=a.yaw-(a.root.rotationQuaternion?.toEulerAngles().y||0);let w=a.hard?0:Math.min(1,Math.hypot(a.vx,a.vz)/1.6);a.walk+=dt*(4+w*6);const s=Math.sin(a.walk)*w;a.body.rotation.z=s*.045+(a.hold?.06:0);a.body.rotation.x=w*.045;a.legs[0].rotation.x=a.pose==='sit'?-1.24:s*.62;a.legs[1].rotation.x=a.pose==='sit'?-1.24:-s*.62;a.shins.forEach((k,i)=>k.rotation.x=a.pose==='sit'?1.24:Math.max(0,s*(i?1:-1))*.55);a.arms[0].rotation.x=a.pose==='sit'?-.68:-s*.55;a.arms[1].rotation.x=a.hold?-1.08:a.pose==='sit'?-.68:s*.55;a.arms[0].rotation.z=0;a.arms[1].rotation.z=a.hold?-.13:0;ragPose(a,dt)}
 function clamp(n,a,b){return Math.max(a,Math.min(b,n))}
 function dist(x,z,a){return Math.hypot(x-a.x,z-a.z)}
 const pieces=[...tables,...chairs],things=[...pieces,...props], Q=B.Quaternion, M=B.PhysicsMotionType
@@ -166,10 +170,10 @@ function makeWorld(module){
  ready=true;resetRoom()
 }
 let avatarShape,occupiedShape
-function releaseBody(o){if(o.seat?.rb)occupant(o.seat,false);o.loaded=false;if(o.links)freeArms(o);if(o.rb){o.rb.dispose();o.rb=null}}
+function releaseBody(o){if(o.seat?.rb)occupant(o.seat,false);o.loaded=false;if(o.links)freeRag(o);if(o.rb){o.rb.dispose();o.rb=null}}
 function resetRoom(){
  for(const a of people()){
-  releaseBody(a);a.hard=false;a.seat=null;a.pose='stand';a.hold=null;a.hit=0;a.lastShock=-1;a.jx=a.jz=a.stagger=a.noSit=a.inX=a.inZ=0;a.netArms=null;a.wishX=a.wishZ=0;a.goal=null
+  releaseBody(a);a.hard=false;a.seat=null;a.pose='stand';a.hold=null;a.hit=0;a.lastShock=-1;a.jx=a.jz=a.stagger=a.noSit=a.inX=a.inZ=0;a.netJoints=null;a.wishX=a.wishZ=0;a.goal=null
   a.root.rotationQuaternion=originQ()
  }
  held=null;seats.clear();accum=elapsed=seq=0;received=-1;ownerSim=false
@@ -204,38 +208,91 @@ function stand(a){
   if(gap>best){best=gap;a.x=x;a.z=z}
  }
 }
-let armShape
-function freeArms(a){
+// Only a falling character needs articulated collision bodies. The torso
+// retains the standing model's coordinate frame, including its foot origin.
+let shapes
+function ragShapes(){
+ const capsule=(y,end,r)=>new B.PhysicsShapeCapsule(V(0,y,0),V(0,end,0),r,scene)
+ return {
+  torso:capsule(.97,1.32,.18),head:capsule(.13,.19,.145),
+  arm:capsule(-.07,-.28,.069),fore:capsule(-.062,-.20,.059),
+  thigh:capsule(-.085,-.29,.085),
+  calf:compound([capsule(-.076,-.37,.068),boxShape(0,-.42,.045,.16,.12,.27)],.61)
+ }
+}
+function freeRag(a){
  if(!a.links)return
- for(const l of a.links){l.joint.dispose();l.b.dispose();l.n.dispose()}
+ for(const l of a.links)l.joint.dispose()
+ for(const l of a.links){l.b.dispose();l.n.dispose()}
  a.links=null
- for(const arm of a.arms)arm.rotationQuaternion=null
+ for(const part of a.parts)part.rotationQuaternion=null
 }
-function looseArms(a){
- if(!a.hard||!a.rb){freeArms(a);return}
- if(a.links)return
- armShape??=new B.PhysicsShapeCapsule(V(0,-.08,0),V(0,-.528,0),.069,scene)
- const q=a.root.rotationQuaternion,heading=Q.RotationYawPitchRoll(a.yaw-q.toEulerAngles().y,0,0)
- a.links=[-1,1].map(side=>{
-  const point=V(side*.235,1.39,0).applyRotationQuaternion(heading)
-  const n=new B.TransformNode('loose sleeve',scene)
-  n.position.copyFrom(a.root.position.add(point.applyRotationQuaternion(q)))
-  n.rotationQuaternion=q.multiply(heading).multiply(Q.RotationYawPitchRoll(0,-.32,side*.43))
-  const b=rigid(n,armShape,2.1),joint=new B.BallAndSocketConstraint(point,V(),V(1,0,0),V(1,0,0),scene)
-  a.rb.addConstraint(b,joint);joint.isCollisionsEnabled=false
-  b.setLinearVelocity(a.rb.getLinearVelocity().add(V(side*.5,0,0)))
-  return {n,b,joint}
- })
+function startRag(a){
+ if(!a.hard||!a.rb||a.links)return
+ shapes??=ragShapes()
+ const q=a.root.rotationQuaternion,v=a.rb.getLinearVelocity(),spin=a.rb.getAngularVelocity()
+ q.multiplyInPlace(Q.RotationYawPitchRoll(a.yaw-q.toEulerAngles().y,0,0))
+ a.rb.dispose()
+ a.rb=rigid(a.root,shapes.torso,17)
+ a.rb.setLinearVelocity(v);a.rb.setAngularVelocity(spin)
+ a.links=[]
+ const torso={n:a.root,b:a.rb}
+ function link(parent,part,shape,mass,angles,rotation){
+  const pivot=part.position,n=new B.TransformNode('rag '+part.name,scene)
+  n.position.copyFrom(parent.n.position.add(pivot.applyRotationQuaternion(parent.n.rotationQuaternion)))
+  n.rotationQuaternion=parent.n.rotationQuaternion.multiply(rotation)
+  const b=rigid(n,shape,mass)
+  const limits=[[0,0],[0,0],[0,0],...angles].map(([minLimit,maxLimit],axis)=>({axis,minLimit,maxLimit}))
+  const joint=new B.Physics6DoFConstraint({pivotA:pivot,pivotB:V(),axisA:V(1,0,0),axisB:V(1,0,0),perpAxisA:V(0,1,0),perpAxisB:V(0,1,0),collision:false},limits,scene)
+  parent.b.addConstraint(b,joint)
+  b.setLinearVelocity(v);b.setAngularVelocity(spin.scale(.3))
+  const l={n,b,joint,parent,part}
+  a.links.push(l)
+  return l
+ }
+ link(torso,a.head,shapes.head,3,[[-.65,.65],[-.85,.85],[-.48,.48]],originQ())
+ for(let i=0;i<2;i++){
+  const side=i?1:-1
+  const arm=link(torso,a.arms[i],shapes.arm,1.4,[[-2.6,1.3],[-1,1],side>0?[-.23,2.6]:[-2.6,.23]],Q.RotationYawPitchRoll(0,a.arms[i].rotation.x,.17*side))
+  link(arm,a.fore[i],shapes.fore,1,[[-2.35,.04],[0,0],[0,0]],Q.RotationYawPitchRoll(0,-.12,0))
+  const thigh=link(torso,a.legs[i],shapes.thigh,3.5,[[-1.95,.78],[-.55,.55],[-.72,.72]],Q.RotationYawPitchRoll(0,a.legs[i].rotation.x,.07*side))
+  link(thigh,a.shins[i],shapes.calf,2.1,[[-.04,2.36],[0,0],[0,0]],Q.RotationYawPitchRoll(0,a.shins[i].rotation.x,0))
+ }
 }
-function armPose(a){
+function ragPose(a,dt){
+ a.shade.setEnabled(!a.hard)
+ if(!a.hard){for(const part of a.parts)part.rotationQuaternion=null;return}
+ a.body.rotation.setAll(0);a.body.position.y=0
  if(a.links){
-  const inv=a.root.rotationQuaternion.multiply(Q.FromEulerVector(a.body.rotation)).conjugate()
-  a.links.forEach((l,i)=>a.arms[i].rotationQuaternion=inv.multiply(l.n.rotationQuaternion))
- }else if(a.hard&&a.netArms){
-  a.arms.forEach((arm,i)=>arm.rotationQuaternion=Q.FromArray(a.netArms,i*4).normalize())
- }else for(const arm of a.arms)arm.rotationQuaternion=null
+  for(const l of a.links)l.part.rotationQuaternion=l.parent.n.rotationQuaternion.conjugate().multiply(l.n.rotationQuaternion).normalize()
+ }else if(a.netJoints){
+  a.parts.forEach((part,i)=>{
+   const target=Q.FromArray(a.netJoints,i*4).normalize()
+   part.rotationQuaternion=part.rotationQuaternion?Q.Slerp(part.rotationQuaternion,target,1-Math.exp(-dt*17)):target
+  })
+ }
 }
-
+function recover(a,up,v){
+ const age=elapsed-a.hit
+ if(age<1.18||age<2.1&&v.lengthSquared()>3)return
+ const b=a.rb,w=b.getAngularVelocity(),p=a.root.position,ground=here(p.x,p.z).y
+ // Lift the chest while the knees and hands still bear against the floor.
+ const lift=clamp((ground+1.17-p.y-1.17*up.y)*6+.53,-1,2.35)
+ for(const l of a.links){
+  const down=V(0,1,0).applyRotationQuaternion(l.n.rotationQuaternion)
+  const spin=l.b.getAngularVelocity(),gain=l.part===a.head ? .42 : .78
+  l.b.setAngularVelocity(V(spin.x*.74-down.z*gain,spin.y*.85,spin.z*.74+down.x*gain))
+ }
+ b.setLinearVelocity(V(v.x*.89,v.y*.5+lift*.5,v.z*.89))
+ b.setAngularVelocity(V(w.x*.67-up.z*1.9,w.y*.75,w.z*.67+up.x*1.9))
+ if((up.y>.982&&p.y>ground-.115&&age>1.55)||age>3.65){
+  freeRag(a);b.dispose();a.rb=null;a.hard=false;a.lastShock=elapsed
+  a.root.rotationQuaternion.copyFrom(originQ());p.y=Math.max(ground,p.y)
+  a.rb=rigid(a.root,avatarShape,36);a.rb.setAngularDamping(1.6)
+  a.rb.setLinearVelocity(V(v.x*.4,0,v.z*.4))
+  a.jx=a.jz=0
+ }
+}
 // Switch the chair's collision shape while occupied so a shoulder can
 // catch a passing body. Preserve the chair's existing motion.
 function occupant(c,seated){
@@ -255,7 +312,7 @@ function tip(a,dx,dz,force,fall){
  if(fall){
   a.hard=true;a.hit=elapsed
   if(a.hold)act(a,'drop')
-  looseArms(a)
+  startRag(a)
  }
 }
 function unseat(a,c,v){
@@ -263,7 +320,7 @@ function unseat(a,c,v){
  const x=v.x+up.x*2,z=v.z+up.z*2,d=Math.hypot(x,z)
  const dx=d>.01?x/d:Math.sin(a.yaw),dz=d>.01?z/d:Math.cos(a.yaw)
  occupant(c,false);a.seat=null;a.pose='stand';a.noSit=elapsed+3.4
- a.root.position.copyFrom(c.root.position).addInPlace(up.scale(.57))
+ a.root.position.copyFrom(c.root.position).addInPlace(up.scale(-.26))
  a.root.rotationQuaternion.copyFrom(q);a.previous=null
  a.rb=rigid(a.root,avatarShape,36);a.rb.setAngularDamping(1.6)
  a.rb.setLinearVelocity(V(v.x+dx*.46,.18,v.z+dz*.46))
@@ -318,17 +375,19 @@ function drive(a,dt){
  const up=V(0,1,0).applyRotationQuaternion(a.root.rotationQuaternion)
  const tired=a.hold?.startsWith('plant') ? .75 : 1
  if(up.y<.64&&!a.hard){a.hard=true;a.hit=elapsed;if(a.hold)act(a,'drop')}
- if(a.hard&&up.y>.94&&elapsed-a.hit>1.04)a.hard=false
- const recovering=a.hard&&elapsed-a.hit<1.03
- if(!recovering){
-  const tx=a.hard?0:(a.wishX||0)*tired,tz=a.hard?0:(a.wishZ||0)*tired
-  const rate=1-Math.exp(-dt*(a.stagger>elapsed?1.4:a.hard?3:8))
+ if(a.hard){
+  startRag(a);recover(a,up,v)
+  a.previous=a.rb.getLinearVelocity();a.inX=a.previous.x;a.inZ=a.previous.z
+  return
+ }else{
+  const tx=(a.wishX||0)*tired,tz=(a.wishZ||0)*tired
+  const rate=1-Math.exp(-dt*(a.stagger>elapsed?1.4:8))
   b.setLinearVelocity(V(v.x+(tx-v.x)*rate,v.y,v.z+(tz-v.z)*rate))
   const correction=up.y<0?2.2:1
-  const torque=dt*95*correction*(a.stagger>elapsed?.25:1)
+  const torque=dt*95*correction*(a.stagger>elapsed ? .25 : 1)
   b.setAngularVelocity(V(clamp(spin.x*(1-(a.stagger>elapsed?5:13)*dt)-up.z*torque,-5,5),spin.y*.75,clamp(spin.z*(1-(a.stagger>elapsed?5:13)*dt)+up.x*torque,-5,5)))
  }
- looseArms(a);a.previous=b.getLinearVelocity();a.inX=a.previous.x;a.inZ=a.previous.z
+ a.previous=b.getLinearVelocity();a.inX=a.previous.x;a.inZ=a.previous.z
 }
 function afterContact(a){
  if(!a.rb)return
@@ -339,9 +398,9 @@ function afterContact(a){
   a.lastShock=elapsed
   const w=b.getAngularVelocity(),gain=Math.min(5.8,j*3.35)/j
   b.setAngularVelocity(V(w.x+dz*gain,w.y,w.z-dx*gain))
-  if(j>1.07){a.hard=true;a.hit=elapsed;if(a.hold)act(a,'drop')}
+  if(j>1.07){a.hard=true;a.hit=elapsed;if(a.hold)act(a,'drop');startRag(a)}
  }
- if(p.y< -1||Math.abs(p.x)>5.5||Math.abs(p.z)>8){releaseBody(a);a.x=0;a.z=-2}
+ if(p.y< -1.6||Math.abs(p.x)>6.3||Math.abs(p.z)>9){releaseBody(a);a.x=0;a.z=-2}
 }
 function carry(f,a){
  const s=Math.sin(a.yaw),c=Math.cos(a.yaw),b=f.rb
@@ -462,7 +521,7 @@ function listen(ch){
    const a=npcs.find(n=>n.id===row[0])||(players.includes(row[0])&&getPlayer(row[0]))
    if(!a)continue
    follow(a,row.slice(1));if(a!==local)a.yaw=row[8]
-   a.vx=row[9];a.vz=row[10];a.hard=!!row[11];a.seat=pieces[row[12]]||null;a.pose=a.seat?'sit':'stand';a.hold=row[13];a.netArms=Array.isArray(row[14])&&row[14].length===8&&row[14].every(Number.isFinite)?row[14]:null
+   a.vx=row[9];a.vz=row[10];a.hard=!!row[11];a.seat=pieces[row[12]]||null;a.pose=a.seat?'sit':'stand';a.hold=row[13];a.netJoints=Array.isArray(row[14])&&row[14].length===36&&row[14].every(Number.isFinite)?row[14]:null
    if(a===local&&a.seat){seats.add(a.seat.i);if(seats.size>=2)mark('sit')}
   }
  })
@@ -502,7 +561,7 @@ function tickWorld(dt,now){
   const row=[f.i,...pack(f),+!!f.used,f.owner||null],str=row.join(',')
   if(seq%15===0||str!==f.prev){objects.push(row);f.prev=str}
  }
- send('frame',{by:id,start,seq:++seq,objects,actors:people().map(a=>[a.id,...pack(a),a.yaw,a.vx,a.vz,+!!a.hard,a.seat?.i??-1,a.hold,a.links?a.arms.flatMap(l=>l.rotationQuaternion.asArray().map(n=>+n.toFixed(3))):null])})
+ send('frame',{by:id,start,seq:++seq,objects,actors:people().map(a=>[a.id,...pack(a),a.yaw,a.vx,a.vz,+!!a.hard,a.seat?.i??-1,a.hold,a.links?a.parts.flatMap(l=>l.rotationQuaternion.asArray().map(n=>+n.toFixed(3))):null])})
 }
 
 function finish(winner){if(ended)return;ended=true;toast(winner===id?'You won!':winner?'Another client won.':'Time is up.');$('hint').textContent='Return to menu to play again.';if(held)drop();local.vx=local.vz=0}
@@ -520,7 +579,7 @@ function begin(code,practice){if(!ready)return;players=[];room=code;solo=practic
 function back(){playing=false;online=false;solo=false;const old=channel;channel=null;if(old&&client)client.removeChannel(old);reset();local.root.setEnabled(false);$('hud').hidden=true;$('menu').hidden=false;$('status').textContent='2–4 clients · 5 NPCs · 5 minutes';joy={x:0,y:0};keys={}}
 function fail(msg){back();$('status').textContent=msg}
 function connect(){if(!window.supabase||!window.LC_CONFIG){fail('Online service unavailable. Practice is still available.');return}client=window.supabase.createClient(LC_CONFIG.url,LC_CONFIG.key,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false},realtime:{params:{eventsPerSecond:12}}});
-channel=client.channel('les-clients-v02:'+room,{config:{broadcast:{self:false},presence:{key:id}}});
+channel=client.channel('les-clients-v03:'+room,{config:{broadcast:{self:false},presence:{key:id}}});
 const current=channel;channel.on('presence',{event:'sync'},()=>{if(channel!==current||!playing)return;let state=current.presenceState();players=Object.keys(state).sort((a,b)=>(state[a][0].joined||0)-(state[b][0].joined||0)||a.localeCompare(b));if(players.indexOf(id)>=4){fail('This café is full (4 players). Choose another code.');return}if(host!==players[0]){received=-1;seq=0}host=players[0];if(!spawned&&players.includes(id)){spawned=true;let sp=spawn[players.indexOf(id)];if(sp){local.x=sp[0];local.z=sp[1]}}for(let [k,a] of remote)if(!players.includes(k)){releaseBody(a);a.root.dispose();remote.delete(k);for(let p of props)if(p.owner===k)p.owner=null}if(players.length>=2&&!start&&id===host){resetRoom();start=Date.now();roundEnd=start+300000;send('round',{start,roundEnd});toast('The afternoon begins.')}if(!start)toast('Warm-up · café resets when play begins');});
 channel.on('broadcast',{event:'round'},({payload:p})=>{if(!start&&Number.isFinite(p.start)&&Number.isFinite(p.roundEnd)){resetRoom();start=p.start;roundEnd=p.roundEnd;toast('The afternoon begins.')}});
 listen(channel)

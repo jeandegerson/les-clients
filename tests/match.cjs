@@ -9,11 +9,11 @@ assert.ok(Math.abs(h.d.tables[3].x+2.9)>.12)
 assert.ok(Math.abs(h.d.tables[3].x-g.d.tables[3].x)<.35)
 h.go("(()=>{const target=[...remote.values()][0];releaseBody(local);releaseBody(target);local.x=target.x=-.9;local.z=-4.2;target.z=-2.45;keys.KeyW=true;camYaw=0})()")
 let hostFall=false,guestFall=false
-for(let i=0;i<87;i++){
+for(let i=0;i<108;i++){
  if(i===22)h.go('keys.KeyW=false')
  h.tick();g.tick()
  hostFall||=!![...h.d.remote.values()][0].hard
- guestFall||=!!g.d.local.hard
+ guestFall||=!!g.d.local.hard&&g.d.local.netJoints?.length===36&&g.d.local.shins.every(n=>n.rotationQuaternion)
  await new Promise(r=>setTimeout(r,65))
 }
 console.log('remote fall and recovery',hostFall,guestFall,g.d.local.hard)

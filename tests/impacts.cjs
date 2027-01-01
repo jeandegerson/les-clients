@@ -12,7 +12,7 @@ const game=require('./harness.cjs'),assert=require('node:assert/strict')
  }
  assert.notEqual(outcomes[0],outcomes[1]);a.element('solo').onclick()
  run("npcs[4].x=-.9;npcs[4].z=-2.5;syncAuthority();local.wishZ=2.2;npcs[4].wishZ=-1.6;for(let i=0;i<45;i++){simulate(timestep);pose(local,timestep)}")
- assert.ok(a.d.local.links?.length===2);console.log('character collision',run('[local.hard,npcs[4].hard,local.root.rotationQuaternion.asArray(),npcs[4].root.rotationQuaternion.asArray()]'))
+ assert.ok(a.d.local.links?.length===9);console.log('character collision',run('[local.hard,npcs[4].hard,local.root.rotationQuaternion.asArray(),npcs[4].root.rotationQuaternion.asArray()]'))
  run('local.wishZ=0;npcs[4].wishZ=0;for(let i=0;i<260;i++)simulate(timestep)')
  assert.equal(a.d.local.hard,false);assert.equal(a.d.local.links,null);console.log('recovery',run('[local.hard,npcs[4].hard,local.root.position.asArray(),npcs[4].root.position.asArray()]'))
 })().catch(e=>{console.error(e);process.exit(1)})

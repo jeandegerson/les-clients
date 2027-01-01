@@ -18,7 +18,7 @@ async function main(){
     const q=a.root.rotationQuaternion
     tilt=Math.max(tilt,2*(q.x*q.x+q.z*q.z))
     shift=Math.max(shift,Math.hypot(x-a.x,z-a.z))
-    loose||=a.links?.length===2
+    loose||=a.links?.length===9
     hit||=!!a.hard
    }
    return {tilt,shift,loose,hit,recovered:!a.hard&&!a.links,seats:npcs.filter(n=>n.seat).length}
