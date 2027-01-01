@@ -231,9 +231,10 @@ function rearSegment(x,w){
 box('street',0,-.10,-5.8,44,.18,26.4,'road');box('street',0,-.10,15.625,44,.18,6.75,'road');
 for(const x of [-13.5,13.5])box('street',x,-.10,9.875,17,.18,4.75,'road');
 box('sidewalk',0,.01,-2.7,18,.12,6.6,'paving');box('cafe tile',0,.08,3.85,10,.10,7.2,'tile');
-rearSegment(-3.275,3.45);rearSegment(2.6,4.8);box('rear doorway lintel',-.675,2.83,7.5,1.75,1.14,.22,'innerstone').cameraScreen='rear';
-for(const x of [-1.54,.20])box('kitchen doorway timber jamb',x,1.18,7.49,.115,2.32,.31,'oak').cameraScreen='rear';
-box('kitchen doorway timber head',-.675,2.29,7.49,1.85,.14,.31,'oak').cameraScreen='rear';box('left wall',-5,1.7,3.7,.22,3.4,7.6,'innerstone');block(-5,3.7,.25,7.6);box('right wall',5,1.7,3.7,.22,3.4,7.6,'innerstone');block(5,3.7,.25,7.6);
+rearSegment(-3.43,3.14);rearSegment(3.04,3.92);
+box('salon opening lintel',-.39,2.95,7.5,2.94,.90,.22,'innerstone').cameraScreen='rear';
+for(const x of [-1.86,1.08]){box('salon opening timber jamb',x,1.33,7.49,.115,2.60,.31,'oak').cameraScreen='rear';box('salon jamb base',x,.22,7.49,.19,.32,.35,'darkwood').cameraScreen='rear'}
+box('salon opening timber head',-.39,2.63,7.49,3.0,.14,.31,'oak').cameraScreen='rear';box('left wall',-5,1.7,3.7,.22,3.4,7.6,'innerstone');block(-5,3.7,.25,7.6);box('right wall',5,1.7,3.7,.22,3.4,7.6,'innerstone');block(5,3.7,.25,7.6);
 box('left wood',-4.84,.55,3.7,.09,1,7.2,'wood');box('right wood',4.84,.55,3.7,.09,1,7.2,'wood');
 for(let x of [-4.85,-2.8,2.8,4.85]){box('front pilaster',x,1.55,.05,.18,3.1,.23,'wood');block(x,.05,.22,.22)}
 box('front lintel',0,3.05,.02,10,.45,.34,'wood');
@@ -262,7 +263,7 @@ for(const dx of [-.18,.18]){cyl('espresso group head',3.84+dx,1.61,5.78,.13,.09,
 cyl('cup on espresso machine',3.69,1.99,6.1,.14,.14,.14,'white');cyl('cup on espresso machine',3.90,1.99,6.1,.14,.14,.14,'white');
 
 for(let i=0;i<6;i++)cyl('stacked coffee saucers',1.33+i*.23,1.84,7.12,.17,.052,.17,'white').cameraScreen='rear';
-box('mirror',-2.7,2.0,7.23,2.4,1.15,.08,'brass');box('glass',-2.7,2,7.16,2.22,1,.06,'window');
+box('mirror',-3.15,2.0,7.23,2.4,1.15,.08,'brass');box('glass',-3.15,2,7.16,2.22,1,.06,'window');
 for(let x of [-4.8,-2.8,-.98,.98,2.8,4.8]){box('column',x,1.6,-.1,.105,3.2,.12,'wood');for(let y of [.14,.78,2.78])box('trim',x,y,-.11,.15,.065,.15,'brass')}
 for(let x of [-3.88,-1.9,1.9,3.88]){box('parapet',x,.84,-.07,1.8,.09,.24,'oak');box('pane rail',x,2.47,-.05,1.8,.08,.15,'wood')}
 for(let x of [1.58,2.44,3.30,4.16]){box('panel',x,.73,5.54,.78,1.0,.04,'oak');box('inset',x,.73,5.51,.68,.88,.045,'wood')}
@@ -271,9 +272,9 @@ for(let x of [-4.7,4.7])for(let z of [1.8,4.3,6.6]){
  for(let j=0;j<3;j++)box('print lettering',x*.972,1.71-j*.044,z,.018,.016,.36-j*.05,'shadow')
 }
 for(let x of [-3,0,3]){cyl('lamp stem',x,2.9,4.1,.04,.65,.04,'metal');profile('pendant opal shade',[[2.45,.21,.21],[2.49,.28,.28],[2.57,.21,.21],[2.65,.08,.08]],12,'lampglow',null,V(x,0,4.1));cyl('pendant brass cap',x,2.66,4.1,.12,.055,.12,'brass')}
-// The original back doorway opens into a modest, tiled service kitchen.
-// A narrow public passage on its right leads to a cast-iron spiral stair.
-// No furniture or stock from the original room is moved.
+// The enlarged rear salon is part of the public café. It carries the
+// marble-and-mahogany language of the original rather than kitchen finishes.
+// The commercial kitchen is a distinct, enclosed room behind a swing door.
 const serviceTiles=texture('worn cream subway tile',c=>{
  c.fillStyle='#8b897a';c.fillRect(0,0,256,256);
  for(let j=0;j<8;j++)for(let k=-1;k<4;k++){
@@ -302,9 +303,45 @@ for(const z of [8.48,9.30,10.12,10.94,11.76]){
 }
 annexWall('cellar rear',0,-1.36,12.25,10,2.62,.22,'cellar rear','cellarWall');
 annexWall('cellar front',0,-1.36,7.49,10,2.62,.22,'cellar front','cellarWall');
-// A wide kitchen doorway leaves the passage open. A separate WC cubicle
-// has an offset entrance, tiled walls and actual collision.
-annexWall('kitchen partition',.66,1.43,11.49,.14,2.60,1.32,'kitchen partition','kitchenWall');
+// Public salon walls are continuous at the upper level; the stair is in
+// the salon itself, never through the kitchen. The left service room has one
+// simple hinged, two-way wooden door.
+const KD={x:-1.49,z:8.51,w:1.14,h:2.06};
+annexWall('kitchen front left',-3.25,1.73,KD.z,3.50,3.2,.16,'kitchen front','innerstone');
+annexWall('kitchen front right',.17,1.73,KD.z,1.0,3.2,.16,'kitchen front','innerstone');
+annexWall('kitchen door lintel',-.92,2.84,KD.z,1.14,1.04,.16,'kitchen front','innerstone');
+annexWall('kitchen side partition',.66,1.73,10.42,.16,3.2,3.66,'kitchen partition','innerstone');
+function salonPanel(n,x,z,w,d,group){
+ for(const [y,h,m] of [[.61,.96,'wood'],[1.13,.065,'oak'],[.19,.08,'darkwood']]){box(n,x,y,z,w,h,d,m).cameraScreen=group}
+}
+salonPanel('public kitchen front wainscot',-3.25,KD.z-.105,3.50,.06,'kitchen front');
+salonPanel('public kitchen front wainscot',.17,KD.z-.105,1.0,.06,'kitchen front');
+salonPanel('salon left side stud',.77,10.42,.065,3.66,'kitchen partition');
+salonPanel('salon outer side wainscot',4.87,9.88,.065,4.60,'annex east');
+salonPanel('salon rear wainscot',2.87,12.12,4.12,.065,'annex rear');
+for(const x of [1.30,4.68])box('salon rear cornice',x,2.95,12.10,1.0,.085,.12,'oak').cameraScreen='annex rear';
+box('salon rear mirror frame',3.05,2.02,12.10,1.72,.88,.075,'brass').cameraScreen='annex rear';
+box('salon rear mirror glass',3.05,2.02,12.05,1.58,.75,.035,'window').cameraScreen='annex rear';
+box('salon stair picture frame',4.83,1.91,9.85,.10,.82,.66,'darkwood').cameraScreen='annex east';
+box('salon stair print',4.77,1.91,9.85,.025,.69,.53,'paper').cameraScreen='annex east';
+box('salon stair print inset',4.75,2.00,9.85,.012,.36,.38,'green').cameraScreen='annex east';
+for(const x of [-1.50,-.34])box('kitchen door timber jamb',x,1.18,KD.z,.069,2.15,.23,'oak').cameraScreen='kitchen front';
+box('kitchen door timber head',-.92,2.25,KD.z,1.26,.12,.23,'oak').cameraScreen='kitchen front';
+const kitchenDoor={root:new B.TransformNode('kitchen swing door',scene),angle:0,target:0,holdUntil:0,rb:null};
+kitchenDoor.root.position.set(KD.x+.025,.13,KD.z);kitchenDoor.root.rotationQuaternion=B.Quaternion.Identity();
+box('swinging kitchen door leaf',.555,1.025,0,1.09,2.05,.071,'oak',kitchenDoor.root);
+for(const z of [-.043,.043]){
+ box('door lower panel',.555,.46,z,.87,.65,.025,'wood',kitchenDoor.root);
+ box('door upper panel',.555,1.5,z,.88,.72,.020,'darkwood',kitchenDoor.root);
+ cyl('door circular porthole rim',.555,1.55,z*1.5,.43,.045,.43,'brass',kitchenDoor.root,V(Math.PI/2,0,0));
+ cyl('door circular frosted pane',.555,1.55,z*1.72,.36,.036,.36,'glassblue',kitchenDoor.root,V(Math.PI/2,0,0));
+ box('door push plate',.93,1.03,z*1.5,.13,.36,.025,'steel',kitchenDoor.root);
+ box('door kick plate',.555,.13,z*1.35,1.05,.22,.022,'steel',kitchenDoor.root)
+}
+for(const y of [.24,1.80])cyl('double action hinge',.022,y,0,.085,.16,.085,'brass',kitchenDoor.root);
+const cuisineSign=texture('cuisine lettering',c=>{c.fillStyle='#4b2c23';c.fillRect(0,0,256,256);c.fillStyle='#e8d3a6';c.font='bold 42px Georgia';c.textAlign='center';c.save?.();c.translate?.(0,256);c.scale?.(1,-1);c.fillText('CUISINE',128,145);c.restore?.()});
+mat('cuisineSign','#ffffff',cuisineSign);box('cuisine discreet plaque',-.92,2.39,KD.z-.15,.45,.16,.025,'cuisineSign').cameraScreen='kitchen front';
+// A separate WC cubicle downstairs retains its privacy screen.
 annexWall('WC partition',-1.47,-1.36,11.27,.15,2.62,1.96,'WC partition','cellarWall');
 annexWall('WC partition',-1.47,-1.36,7.91,.15,2.62,.84,'WC partition','cellarWall');
 annexWall('WC screen wall',-3.61,-1.36,9.02,1.95,2.62,.13,'WC screen','cellarWall');
@@ -313,36 +350,57 @@ A('WC privacy screen trim',-3.61,-.12,9.02,1.95,.10,.17,'oak');
 for(const [x,y,z] of [[-2.25,2.86,10.0],[2.9,2.79,8.0],[.15,-.25,10.6],[-3.5,-.25,10.8]]){
  cyl('service lamp cap',x,y+.08,z,.15,.13,.15,'metal');profile('opal service lamp',[[y-.12,.21,.21],[y-.07,.24,.24],[y+.03,.10,.10]],12,'lampglow',null,V(x,0,z))
 }
-// Ceramic-clad working area: range, ovens, sink, draining board, prep
-// counter, fridge, shelves, extractor and ordinary cookware.
-A('kitchen base cabinets',-4.48,.56,9.98,.82,.86,3.65,'kitchenEnamel',{solid:true});
-A('stainless worktop',-4.48,1.035,9.98,.92,.09,3.72,'steel',{solid:true,top:true});
-for(let z of [8.65,9.55,10.45,11.35]){
- box('cabinet door',-4.035,.57,z,.05,.74,.8,'kitchenEnamel');
- rod('cabinet handle',V(-3.995,.72,z-.12),V(-3.995,.72,z+.12),.019,'metal')
+// Professional bistro equipment: stainless-steel frames and raised
+// work surfaces; open undershelves rather than fitted domestic cabinetry.
+mat('inox','#a6afaa');mats.inox.unfreeze();mats.inox.specularColor=color('#616d67');mats.inox.specularPower=64;mats.inox.freeze();
+mat('rubber','#393b38');
+function steelBench(name,x,z,w,d){
+ A(name+' worktop',x,1.035,z,w,.09,d,'inox',{solid:true,top:true});
+ A(name+' undershelf',x,.34,z,w-.12,.045,d-.12,'steel',{solid:true,top:true});
+ for(const dx of [-w/2+.075,w/2-.075])for(const dz of [-d/2+.075,d/2-.075]){
+  A(name+' tubular square leg',x+dx,.57,z+dz,.074,.88,.074,'steel',{solid:true});
+  cyl(name+' adjustable foot',x+dx,.16,z+dz,.10,.07,.10,'rubber')
+ }
 }
-box('sink rim',-4.46,1.10,9.15,.76,.055,.67,'steel');
-box('sink recessed dark interior',-4.46,1.131,9.15,.57,.014,.48,'stairIron');
-for(let i=0;i<7;i++)rod('draining board',V(-4.76,1.089,9.67+i*.093),V(-4.19,1.089,9.67+i*.093),.009,'metal');
+steelBench('commercial wash/prep line',-4.48,10.24,.92,3.18);
+box('stainless raised splashback',-4.89,1.22,10.24,.08,.28,3.18,'inox').cameraScreen='annex west';
+steelBench('central prep island',-2.65,9.60,1.04,.68);
+box('prep board',-2.65,1.105,9.60,.72,.038,.48,'cream');
+for(let i=0;i<3;i++)profile('stack of steel gastro pans',[[.365,.12,.09],[.40,.18,.15],[.415,.18,.15]],12,'inox',null,V(-2.80,i*.038,9.60));
+for(let i=0;i<4;i++)profile('stacked mixing bowls',[[.365,.075,.075],[.42,.19,.15],[.435,.19,.15]],12,'steel',null,V(-4.48,i*.032,10.6));
+
+for(const z of [9.12,9.78]){
+ box('deep commercial sink basin',-4.46,.89,z,.69,.27,.57,'steel');
+ box('sink rim',-4.46,1.10,z,.76,.055,.58,'inox');
+ box('sink recessed dark interior',-4.46,1.131,z,.57,.014,.44,'stairIron');
+ cyl('sink drain',-4.48,1.138,z,.09,.01,.09,'metal')
+}
+for(let i=0;i<7;i++)rod('draining board',V(-4.76,1.089,10.16+i*.067),V(-4.19,1.089,10.16+i*.067),.009,'metal');
 tube('swan neck tap',[V(-4.77,1.10,9.15),V(-4.77,1.38,9.15),V(-4.62,1.46,9.15),V(-4.43,1.43,9.15),V(-4.36,1.32,9.15)],.025,'steel');
 cyl('tap knob',-4.74,1.14,9.47,.10,.07,.10,'metal');
-A('cast iron cooking range',-2.97,.59,11.66,1.80,.92,.95,'stairIron',{solid:true});
-A('enamel hob',-2.97,1.077,11.66,1.83,.065,.98,'steel',{solid:true,top:true});
-for(const x of [-3.5,-2.54])for(const z of [11.39,11.91]){
+A('commercial gas range chassis',-2.97,.63,11.66,1.80,.84,.95,'inox',{solid:true});
+for(const x of [-3.69,-2.25])for(const z of [11.27,12.03])A('range steel foot',x,.21,z,.12,.18,.12,'steel',{solid:true});
+A('heavy restaurant cooktop',-2.97,1.077,11.66,1.83,.065,.98,'stairIron',{solid:true,top:true});
+for(const x of [-3.54,-2.97,-2.40])for(const z of [11.39,11.91]){
  cyl('gas hob plate',x,1.119,z,.28,.028,.28,'metal');cyl('burner centre',x,1.145,z,.12,.022,.12,'steel');
  for(let a=0;a<4;a++){const t=a*Math.PI/2;rod('cast iron pan support',V(x+Math.cos(t)*.065,1.16,z+Math.sin(t)*.065),V(x+Math.cos(t)*.185,1.16,z+Math.sin(t)*.185),.015,'metal')}
 }
 for(const x of [-3.42,-2.53]){
- box('oven enamel door',x,.55,11.15,.76,.63,.08,'kitchenEnamel');box('oven glass',x,.59,11.09,.55,.29,.04,'window');
+ box('commercial oven steel door',x,.59,11.15,.76,.50,.08,'inox');box('oven heat resistant inset',x,.60,11.09,.55,.29,.04,'window');
  rod('oven pull',V(x-.26,.87,11.04),V(x+.26,.87,11.04),.024,'steel')
 }
 for(let i=0;i<6;i++)cyl('range control',-3.67+i*.26,.983,11.12,.092,.055,.092,'metal',null,V(Math.PI/2,0,0))
-box('extractor canopy',-2.97,2.22,11.75,1.94,.34,.84,'steel');box('extractor flue',-2.97,2.78,12.01,.43,.83,.36,'steel');
-A('refrigerator',-.61,1.09,11.69,1.03,1.92,.90,'kitchenEnamel',{solid:true});
-box('refrigerator door',-.61,1.18,11.20,.96,1.64,.105,'white');rod('refrigerator handle',V(-.94,1.07,11.11),V(-.94,1.48,11.11),.022,'steel');
-box('refrigerator vent',-.61,.26,11.20,.88,.16,.07,'metal');for(let i=0;i<5;i++)box('fridge ventilation slot',-.61,.22+i*.027,11.157,.76,.012,.008,'steel');
+box('commercial extractor canopy',-2.97,2.22,11.61,2.07,.33,1.05,'inox');
+for(let i=0;i<11;i++)box('extractor baffle filter',-3.80+i*.166,2.036,11.62,.11,.032,.62,'metal');
+box('extractor flue',-2.97,2.78,12.01,.72,.83,.49,'steel');
+A('commercial upright refrigerator',-.61,1.09,11.69,1.03,1.92,.90,'steel',{solid:true});
+box('professional refrigerator insulated door',-.61,1.14,11.20,.96,1.47,.105,'inox');rod('refrigerator vertical pull',V(-.94,.79,11.11),V(-.94,1.50,11.11),.027,'metal');
+box('refrigerator top compressor',-.61,1.98,11.20,.91,.29,.08,'stairIron');
+for(let i=0;i<8;i++)box('compressor ventilation slot',-.61,1.89+i*.023,11.148,.73,.010,.008,'steel');
+box('fridge temperature display',-.90,2.06,11.14,.12,.045,.01,'green');
+
 for(let y of [1.62,2.12]){
- A('wall shelf',-4.60,y,10.44,.6,.064,2.42,'oak',{solid:true,top:true});
+ A('wall shelf',-4.60,y,10.44,.6,.064,2.42,'inox',{solid:true,top:true});
  for(let z of [9.55,10.36,11.26])box('shelf bracket',-4.79,y-.18,z,.30,.28,.045,'metal')
 }
 for(let i=0;i<5;i++)profile('stacked ceramic plates',[[1.657,.11,.11],[1.67,.14,.14],[1.685,.14,.14]],12,'white',null,V(-4.50,i*.026,10.85));
@@ -371,10 +429,11 @@ tube('washbasin faucet',[V(-2.52,ANNEX.lower+.91,12.01),V(-2.52,ANNEX.lower+1.10
 box('basin mirror backing',-2.52,-1.13,12.10,.76,.95,.045,'oak').cameraScreen='cellar rear';
 box('basin mirror',-2.52,-1.13,12.066,.65,.84,.025,'glassblue').cameraScreen='cellar rear';
 box('soap dispenser',-2.95,-1.55,12.04,.12,.20,.10,'white');
-box('WC sign',.02,1.75,7.37,.33,.23,.045,'darkwood');
-const wcSign=texture('WC lettering',c=>{c.fillStyle='#472d24';c.fillRect(0,0,256,256);c.fillStyle='#e9d6ab';c.font='bold 100px Georgia';c.textAlign='center';c.fillText('WC',128,152)});
+box('WC sign',.94,1.86,7.34,.33,.23,.045,'darkwood');
+const wcSign=texture('WC lettering',c=>{c.fillStyle='#472d24';c.fillRect(0,0,256,256);c.fillStyle='#e9d6ab';c.font='bold 100px Georgia';c.textAlign='center';c.save?.();c.translate?.(0,256);c.scale?.(1,-1);c.fillText('WC',128,152);c.restore?.()});
 mat('wcSign','#ffffff',wcSign);
-box('WC wayfinding sign',.02,1.75,7.34,.32,.22,.015,'wcSign');
+box('WC wayfinding sign',.94,1.86,7.305,.32,.22,.015,'wcSign');
+box('WC stair plaque',.78,1.65,9.25,.026,.24,.35,'wcSign').cameraScreen='kitchen partition';
 // Visible wedges and a continuous collision surface closely following
 // their tread heights. The narrow risers never become ragdoll barriers.
 function rampCorner(t,r){const p=stairPoint(t,r);return [p.x,p.y,p.z]}
@@ -386,8 +445,12 @@ for(let i=0;i<STAIR.steps;i++){
  // Mesh collides with the same spiral as the visible treads, within half a riser.
  const k=stairPositions.length/3;stairPositions.push(...corners.flat());stairIndices.push(k,k+2,k+1,k,k+3,k+2,k,k+1,k+2,k,k+2,k+3);
  const q=stairPoint(a,STAIR.outer-.045),end=q.add(V(0,.90,0));
- if(i%2===0)rod('wrought stair baluster',q,end,.020,'metal');
- const next=stairPoint(b,STAIR.outer-.045).add(V(0,.90,0));rod('spiral stair handrail',end,next,.032,'oak');
+ if(i%2===0&&i<=STAIR.steps-2)rod('wrought stair baluster',q,end,.020,'metal');
+ const next=stairPoint(b,STAIR.outer-.045).add(V(0,.90,0));if(i<STAIR.steps-2)rod('spiral stair handrail',end,next,.032,'oak');else if(i===STAIR.steps-2)sph('stair handrail end',end.x,end.y,end.z,.075,.075,.075,'oak');
+ // Thin actual rail collider, so radial movement cannot pass through the
+ // handrail; the lower treads remain freely walkable.
+ const mid=stairPoint((a+b)/2,STAIR.outer-.015),theta=STAIR.start+STAIR.sweep*(a+b)/2;
+ if(i<STAIR.steps-2)annexSolids.push({x:mid.x,y:mid.y+.62,z:mid.z,w:.42,h:.60,d:.055,yaw:Math.atan2(-Math.cos(theta),-Math.sin(theta))});
 }
 cyl('central cast iron stair post',STAIR.x,-1.20,STAIR.z,.27,3.04,.27,'stairIron');
 annexSolids.push({x:STAIR.x,y:-1.20,z:STAIR.z,w:.28,h:3.04,d:.28});
@@ -905,7 +968,7 @@ function table(x,z,i){
 [[-2.9,2.0],[2.9,2.2],[-2.9,5.1],[-2.9,-2.75],[2.9,-2.75]].forEach((a,i)=>table(...a,i));prop('tray',2.5,6.05,1.43,'tray');prop('plant',-4.3,6.8,.14,'plant');prop('plant',4.48,-2,.14,'plant2');
 const roomBroom=prop('broom',-1.32,6.75,.18,'broom0');
 prop('saucepan',-3.50,11.39,1.17,'kitchenPan');prop('plate',-4.42,10.90,1.095,'kitchenPlate');
-prop('bottle',-4.38,10.03,1.092,'kitchenBottle');prop('cloth',-4.37,8.13,1.097,'kitchenCloth');
+prop('bottle',-4.38,10.03,1.092,'kitchenBottle');prop('cloth',-4.37,8.80,1.097,'kitchenCloth');
 for(let x of [-4.1,4.1]){
  box('planter',x,.28,-4.25,.72,.48,.44,'darkwood');box('planter rim',x,.51,-4.25,.76,.07,.48,'oak');
  for(let i=0;i<13;i++){let xx=x-.29+(i%5)*.145,zz=-4.38+Math.floor(i/5)*.13;const p=sph('planter foliage',xx,.55+rnd()*.19,zz,.24,.17,.23,i%3?'leaf':'leafdark');p.rotation.y=i; if(i%3===1)sph('flower cluster',xx,.70+rnd()*.07,zz,.13,.12,.14,'pink')}
@@ -1355,10 +1418,43 @@ function rigid(node,shape,mass){
  if(mass){b.setMassProperties({mass});b.setAngularDamping(.38);b.setLinearDamping(.09)}
  return b
 }
-function obstacle(x,y,z,w,h,d){
- let n=new B.TransformNode('solid',scene);n.isFloor=h===.20;n.position.set(x,y,z)
+function obstacle(x,y,z,w,h,d,yaw=0){
+ let n=new B.TransformNode('solid',scene);n.isFloor=h===.20;n.position.set(x,y,z);if(yaw)n.rotationQuaternion=Q.RotationYawPitchRoll(yaw,0,0)
  const shape=boxShape(0,0,0,w,h,d);shape.material={friction:.67,restitution:.11}
  rigid(n,shape,0)
+}
+function doorRotation(yaw){return Q.RotationYawPitchRoll(yaw,0,0)}
+function doorRay(from,to,end=1){
+ const root=kitchenDoor.root.position,q=doorRotation(kitchenDoor.angle).conjugate();
+ return overlaps(from.subtract(root).applyRotationQuaternion(q),to.subtract(root).applyRotationQuaternion(q),[V(.01,0,-.05),V(1.10,2.06,.05)],0,end)
+}
+function setDoorPose(yaw){kitchenDoor.angle=yaw;kitchenDoor.root.position.set(KD.x+.025,.13,KD.z);kitchenDoor.root.rotationQuaternion.copyFrom(doorRotation(yaw))}
+function enableKitchenDoor(run){
+ if(kitchenDoor.rb){const shape=kitchenDoor.rb.shape;kitchenDoor.rb.dispose();shape.dispose();kitchenDoor.rb=null}
+ if(run){
+  setDoorPose(kitchenDoor.angle);
+  const shape=boxShape(.555,1.025,0,1.09,2.05,.071);shape.material={friction:.38,restitution:.015};
+  const b=new B.PhysicsBody(kitchenDoor.root,M.ANIMATED,false,scene);b.shape=shape;kitchenDoor.rb=b;kitchenDoor.target=kitchenDoor.angle;
+ }
+}
+function stepKitchenDoor(actors,dt){
+ const d=kitchenDoor;if(!d.rb)return;
+ let nearby=false,opening=0;
+ for(const a of actors){
+  if(a.root.position.y<-.45)continue;
+  const dz=a.z-KD.z;
+  if(Math.hypot(a.x-KD.x,dz)<1.42||Math.abs(a.x-(KD.x+KD.w*.5))<.72&&Math.abs(dz)<1.25)nearby=true;
+  if(!a.hard&&Math.abs(a.x-(KD.x+KD.w*.5))<.70&&Math.abs(dz)<1.18&&dz*(a.wishZ||0)<-.035)opening=dz<0?-1.42:1.42
+ }
+ if(opening&&Math.abs(d.target)<.3){d.target=opening;d.holdUntil=elapsed+1.4}
+ if(nearby&&Math.abs(d.target)>.3)d.holdUntil=elapsed+.75;
+ // Do not swing back into a person occupying the doorway.
+ if(!nearby&&elapsed>d.holdUntil)d.target=0;
+ const yaw=d.angle+clamp(d.target-d.angle,-dt*3.0,dt*3.0);
+ // Animated Havok bodies retain their last commanded velocity until the
+ // next command. Submit the absolute hinge every step, even when resting:
+ // feeding back the simulated transform lets an older Havok build drift.
+ d.angle=yaw;d.rb.setTargetTransform(V(KD.x+.025,.13,KD.z),doorRotation(yaw))
 }
 function makeWorld(module){
  hk=new B.HavokPlugin(true,module)
@@ -1369,7 +1465,7 @@ function makeWorld(module){
  for(const x of [-5,5])obstacle(x,1.6,1,.18,3.2,14)
  obstacle(0,1.6,-5.67,10,3.2,.2)
  for(const c of colliders.filter(c=>c.z===7.5))obstacle(c.x,1.6,c.z,c.w,3.2,.22)
- for(const c of annexSolids){obstacle(c.x,c.y,c.z,c.w,c.h,c.d)}
+ for(const c of annexSolids){obstacle(c.x,c.y,c.z,c.w,c.h,c.d,c.yaw||0)}
  const ramp=visualSurface('solid spiral ramp',stairPositions,stairIndices,null,'stairIron',null,false);
  ramp.isVisible=false;ramp.name='solid';ramp.isFloor=true;
  const rampShape=new B.PhysicsShapeMesh(ramp,scene);rampShape.material={friction:.80,restitution:.025};rigid(ramp,rampShape,0);
@@ -1406,11 +1502,12 @@ function makeWorld(module){
 }
 function releaseBody(o){if(o.grip)letGo(o);if(o.pulledBy)letGo(o.pulledBy);if(o.links)freeRag(o);if(o.rb){o.rb.dispose();o.rb=null}}
 function resetRoom(){
+ enableKitchenDoor(false);setDoorPose(0);kitchenDoor.target=kitchenDoor.holdUntil=0;
  cafeAudio?.clearMotion();voiceQueue.length=voicePending.length=0;voiceSerial=0;lastRoomVoice=-10;wetSoundAt=-1000;wetTake=0;service=null;cleanJob=null;servedAt.clear();waitingSince.clear();
  for(const s of fragments)s.shard.dispose();fragments.length=0
  for(const d of coffeeEffects)d.mesh.dispose();coffeeEffects.length=0
  for(const a of people()){
-  releaseBody(a);a.freeUntil=0;a.busy=false;a.hard=false;a.seat=null;a.pose='stand';a.grip=null;a.pulledBy=null;a.hold=null;a.use=null;a.usePose=0;a.useStart=0;a.hit=0;a.lastShock=-1;a.jx=a.jz=a.stagger=a.noSit=a.inX=a.inZ=0;a.netJoints=null;for(const n of a.parts)n.rotationQuaternion=null;a.wishX=a.wishZ=0;a.goal=null;a.serviceReach=null;a.servicePath=null;a.sweepTarget=null;a.lastSweep=-1;a.furnitureTask=null;a.furnitureRetry=0;a.voiceMemory=null;a.splashMemory=null;a.customerOrdered=false;a.waiterVisit=null;a.waiterChair=-1;a.waiterVisitSerial=0;a.waiterGreeted=false;a.stairGuide=null
+  releaseBody(a);a.freeUntil=0;a.busy=false;a.hard=false;a.seat=null;a.pose='stand';a.grip=null;a.pulledBy=null;a.hold=null;a.use=null;a.usePose=0;a.useStart=0;a.hit=0;a.lastShock=-1;a.jx=a.jz=a.stagger=a.noSit=a.inX=a.inZ=0;a.netJoints=null;for(const n of a.parts)n.rotationQuaternion=null;a.wishX=a.wishZ=0;a.goal=null;a.serviceReach=null;a.servicePath=null;a.sweepTarget=null;a.lastSweep=-1;a.furnitureTask=null;a.furnitureRetry=0;a.voiceMemory=null;a.splashMemory=null;a.customerOrdered=false;a.waiterVisit=null;a.waiterChair=-1;a.waiterVisitSerial=0;a.waiterGreeted=false
   a.root.rotationQuaternion=originQ()
  }
  held=null;accum=elapsed=seq=0;received=-1;ownerSim=false
@@ -1425,7 +1522,7 @@ function resetRoom(){
 function syncAuthority(){
  const run=authority()
  if(run===ownerSim)return
- ownerSim=run
+ ownerSim=run;enableKitchenDoor(run)
  // Pre-existing rendered spills (notably guest interpolation and reloads)
  // are visual only after authority changes. Do not replay a prior incident.
  for(const d of coffeeEffects){d.reactive=false;d.reactionVolume=0}
@@ -1890,34 +1987,29 @@ function recoveryPose(a,hip,up,alt,v,ground,dt){
  const pitch=(initial+(.47-initial)*fold)*(1-smooth);
  return {r,contacts,feet,soles,goal,crouch,pitch,smooth};
 }
-// Optional contextual guidance just walks the real collision geometry.
-// The joystick can interrupt it at any time; no teleport or separate level.
-function stairAction(a){
- if(a.hard||a.seat||a.grip||a.pulledBy||a.busy||a.stairGuide)return null;
- const p=a.root.position;
- if(p.y>-.28&&a.x>1.72&&a.x<3.25&&a.z>7.75&&a.z<9.04)return 'stairsDown';
- if(p.y< -2.33&&a.x>.46&&a.x<1.78&&Math.abs(a.z-STAIR.z)<.68)return 'stairsUp';
- return null
-}
-function beginStair(a,op){
- if(stairAction(a)!==op||Math.hypot(a.wishX||0,a.wishZ||0)>.25)return false;
- if(people().some(o=>o!==a&&o.stairGuide))return false;
- const down=op==='stairsDown',path=[];
- if(down){path.push(V(2.72,ANNEX.upper,8.80),stairPoint(0));for(let i=1;i<=STAIR.steps;i++)path.push(stairPoint(i/STAIR.steps));path.push(V(1.15,ANNEX.lower,STAIR.z))}
- else{path.push(stairPoint(1));for(let i=STAIR.steps-1;i>=0;i--)path.push(stairPoint(i/STAIR.steps));path.push(V(2.72,ANNEX.upper,8.80),V(2.60,ANNEX.upper,8.00))}
- a.stairGuide={path,index:0,limit:elapsed+24};return true
-}
-function stairSteering(a){
- const g=a.stairGuide;if(!g)return null;
- if(a.hard||a.grip||a.pulledBy||Math.hypot(a.wishX||0,a.wishZ||0)>.22||elapsed>g.limit){a.stairGuide=null;return null}
- // A modest forward pace, narrower than the ordinary running stride.
- while(g.index<g.path.length){
-  const p=g.path[g.index],dx=p.x-a.x,dz=p.z-a.z,d=Math.hypot(dx,dz);
-  if(d<.115){g.index++;continue}
-  const pace=Math.min(.68,d*4);a.yaw=Math.atan2(dx,dz);
-  return {x:dx/d*pace,z:dz/d*pace}
+// Stairs respond to ordinary movement input. The reduced walking pace and
+// modest tangent/radial balance assist only operate while on the narrow
+// spiral, never create movement after the player releases the stick.
+function stairMotion(a,dx,dz){
+ const speed=Math.hypot(dx,dz);if(speed<.055||a.hard||a.seat||a.grip||a.pulledBy)return {x:dx,z:dz};
+ const p=a.root.position,t=stairFraction(a.x,a.z),top=p.y>-.36&&a.x>1.55&&a.x<3.42&&a.z>7.88&&a.z<9.1,
+  bottom=p.y< -2.23&&a.x>.65&&a.x<2.16&&Math.abs(a.z-STAIR.z)<.72;
+ const on=t!==null&&Math.abs(p.y-stairPoint(t).y)<.44;
+ if(!on&&!top&&!bottom)return {x:dx,z:dz};
+ let pace=Math.min(speed,.78),ux=dx/speed,uz=dz/speed;
+ if(on&&t>.025&&t<.975){
+  const x=a.x-STAIR.x,z=a.z-STAIR.z,r=Math.hypot(x,z),rx=x/r,rz=z/r,tx=-rz,tz=rx;
+  const along=ux*tx+uz*tz,radial=ux*rx+uz*rz;
+  // A small inward correction supports the feet rather than forcing an
+  // automatic route. The intended tangential direction controls ascent
+  // or descent and opposite input reverses it immediately.
+  if(Math.abs(along)>.20){
+   const lateral=clamp(radial*.25+(STAIR.radius-r)*1.9,-.42,.42);
+   ux=tx*Math.sign(along)+rx*lateral;uz=tz*Math.sign(along)+rz*lateral;
+   pace*=clamp(Math.abs(along)*1.45,.44,1);
+  } else {pace*=.46}
  }
- a.stairGuide=null;return null
+ return {x:ux*pace,z:uz*pace}
 }
 function drive(a,dt){
  if(!a.rb)buildPerson(a)
@@ -1927,11 +2019,15 @@ function drive(a,dt){
   const point=pointOf(a.grip.target,a.grip.offset)
   a.yaw=Math.atan2(point.x-a.x,point.z-a.z)
  }
- const guide=stairSteering(a),speed=Math.hypot(guide?.x??a.wishX??0,guide?.z??a.wishZ??0)
+ const movement=stairMotion(a,a.wishX||0,a.wishZ||0);
+ const nearDoor=a.root.position.y>-.4&&Math.abs(a.x-(KD.x+KD.w*.5))<.70&&Math.abs(a.z-KD.z)<1.12&&(a.z-KD.z)*movement.z<0;
+ const pace=Math.hypot(movement.x,movement.z);if(nearDoor&&Math.abs(kitchenDoor.angle)<1.05&&pace>1.1){movement.x*=1.1/pace;movement.z*=1.1/pace}
+ const speed=Math.hypot(movement.x,movement.z);
+ if(speed>.08&&inShaft(a.x,a.z))a.yaw=Math.atan2(movement.x,movement.z)
  stepUse(a,dt,speed);
  if(a.seat&&speed>.1)stand(a)
  if(up.y<.59)fall(a)
- let c=a.seat,dx=guide?.x??a.wishX??0,dz=guide?.z??a.wishZ??0,weight=0
+ let c=a.seat,dx=movement.x,dz=movement.z,weight=0
  if(a.grip){dx*=.68;dz*=.68}
  if(a.pulledBy&&!a.hard){dx*=.58;dz*=.58}
  if(a.hold?.startsWith('plant')){dx*=.75;dz*=.75}
@@ -2214,6 +2310,7 @@ function eligibleNearby(){
   if(d>(big?1.04:1.18)||d<.045||p.y<local.root.position.y-.36||p.y>local.root.position.y+1.92)continue
   // A transparent camera wall still prevents reaching an item through it.
   if(colliders.some(c=>c.z<.15||c.z>7.3||Math.abs(c.x)>4.8 ? [0.25,.5,.75].some(t=>Math.abs(local.x+x*t-c.x)<c.w/2&&Math.abs(local.z+z*t-c.z)<c.d/2):false))continue
+  if(inAnnex(local.x,local.z)&&doorRay(local.root.position.add(V(0,1,0)),p,.97))continue;
   if(inAnnex(local.x,local.z)&&annexSolids.some(c=>!c.floor&&c.h>1.6&&overlaps(local.root.position.add(V(0,1,0)),p,[V(c.x-c.w/2,c.y-c.h/2,c.z-c.d/2),V(c.x+c.w/2,c.y+c.h/2,c.z+c.d/2)],0,.97)))continue;
   list.push({f,big,x,z,d})
  }
@@ -2371,7 +2468,6 @@ function request(op,f){
 function act(a,op,f){
  if(a?.pulledBy&&op==='escape'){letGo(a.pulledBy);a.freeUntil=elapsed+1.5;return}
  if(!a||a.hard&&op!=='drop')return
- if(op==='stairsDown'||op==='stairsUp'){beginStair(a,op);return}
  if(op==='stand'){stand(a);return}
  if(op==='callWaiter'){callWaiter(a);return}
  if(['orderCoffee','orderCroissant','orderBoth'].includes(op)){acceptOrder(a,op);return}
@@ -2551,7 +2647,7 @@ function stabilizeRest(f,actors,dt){
 function simulate(dt){
  elapsed+=dt
  const actors=people();
- wakeSeatedFurniture(actors);
+ stepKitchenDoor(actors,dt);wakeSeatedFurniture(actors);
  for(const a of actors)drive(a,dt)
  for(const a of actors){if(a.grip)pull(a,dt);if(a.furnitureTask)furnitureAssist(a,dt)}
  for(const p of props)if(p.rb&&fragile(p)&&!p.owner)p.dropSpeed=-p.rb.getLinearVelocity().y
@@ -2734,7 +2830,7 @@ function listen(ch){
  })
  ch.on('broadcast',{event:'act'},({payload:p})=>{
   if(!p||host!==id||!players.includes(p.by)||!start)return
-  if(!['drop','escape','grab','sit','stand','read','stopRead','drink','eat','sweep','orderCoffee','orderCroissant','orderBoth','callWaiter','stairsDown','stairsUp'].includes(p.op))return
+  if(!['drop','escape','grab','sit','stand','read','stopRead','drink','eat','sweep','orderCoffee','orderCroissant','orderBoth','callWaiter'].includes(p.op))return
   const actor=getPlayer(p.by);
   if((p.op==='callWaiter'||p.op.startsWith('order'))&&Number.isInteger(p.visit)&&p.visit!==actor.waiterVisitSerial)return;
   act(actor,p.op,p.op==='grab'&&p.person?people().find(a=>a.id===p.person):Number.isInteger(p.i)?things[p.i]:null)
@@ -2751,6 +2847,7 @@ function listen(ch){
   if(!start||p.seq<=received)return
   if(first)syncAuthority()
   received=p.seq
+  if(Number.isFinite(p.kitchenDoor)&&Math.abs(p.kitchenDoor)<=1500){kitchenDoor.target=p.kitchenDoor/1000;if(first)setDoorPose(kitchenDoor.target)}
   if(worldSave)worldSave.haveFrame=true;if(first)showJoined();
   for(const row of p.objects){
    if(!Array.isArray(row)||!Number.isInteger(row[0]))continue
@@ -3644,7 +3741,7 @@ function tickWorld(dt,now){
   accum=Math.min(accum+dt,3*timestep)
   while(accum>=timestep){simulate(timestep);accum-=timestep}
  }else{
-  const k=1-Math.exp(-dt*17)
+  const k=1-Math.exp(-dt*17);setDoorPose(kitchenDoor.angle+(kitchenDoor.target-kitchenDoor.angle)*k);
   for(const f of things){smooth(f,k);if(f.i<15)locate(f)}
   for(const a of people()){smooth(a,k);const hip=a.root.position.add(V(0,.88,0).applyRotationQuaternion(a.root.rotationQuaternion));a.x=hip.x;a.z=hip.z}
  }
@@ -3668,7 +3765,7 @@ function tickWorld(dt,now){
   if(full||str!==f.prev){objects.push(row);f.prev=str}
  }
  forceFullFrame=false
- send('frame',{by:id,start,seq:++seq,full,objects,customerOrdered:npcs.some(a=>!a.waiter&&(a.customerOrdered||a.mind?.customer?.ordered)),voicesAt:Date.now(),voices:drainVoices(),service:service?{...service,available:service.phase==='offer'?availableOrderMask():0,offerReady:service.phase==='offer'&&physicalOffer(orderCustomer(),npcs.find(n=>n.waiter)),remaining:Math.max(0,service.until-elapsed),age:Math.max(0,elapsed-service.since)}:null,actors:people().map(a=>[a.id,...pack(a),a.yaw,a.vx,a.vz,+!!a.hard,a.seat?.i??-1,a.hold,a.links?a.parts.flatMap(l=>(l.rotationQuaternion||originQ()).asArray().map(n=>+n.toFixed(3))):null,+!!a.settled,+!!a.pulledBy,a.use||null,Math.round((a.usePose||0)*1000),Math.round((a.sipAngle||0)*1000),a.use==='sweep'?a.sweepTarget:null,waiterVisitState(a),a.waiterVisitSerial||0,!!a.waiterGreeted])})
+ send('frame',{by:id,start,seq:++seq,full,objects,kitchenDoor:Math.round(kitchenDoor.angle*1000),customerOrdered:npcs.some(a=>!a.waiter&&(a.customerOrdered||a.mind?.customer?.ordered)),voicesAt:Date.now(),voices:drainVoices(),service:service?{...service,available:service.phase==='offer'?availableOrderMask():0,offerReady:service.phase==='offer'&&physicalOffer(orderCustomer(),npcs.find(n=>n.waiter)),remaining:Math.max(0,service.until-elapsed),age:Math.max(0,elapsed-service.since)}:null,actors:people().map(a=>[a.id,...pack(a),a.yaw,a.vx,a.vz,+!!a.hard,a.seat?.i??-1,a.hold,a.links?a.parts.flatMap(l=>(l.rotationQuaternion||originQ()).asArray().map(n=>+n.toFixed(3))):null,+!!a.settled,+!!a.pulledBy,a.use||null,Math.round((a.usePose||0)*1000),Math.round((a.sipAngle||0)*1000),a.use==='sweep'?a.sweepTarget:null,waiterVisitState(a),a.waiterVisitSerial||0,!!a.waiterGreeted])})
 }
 
 function reset(){worldSave=null;espressoStream.setEnabled(false);$('serviceActions').hidden=true;cancelInput();clearSelection();focus=null;lastView=0;moveId=null;joy={x:0,y:0};fingers.clear();angle=camYaw=0;elevation=pitch=.27;resetRoom();spawned=false;remote.forEach(a=>a.root.dispose());remote.clear();start=0;forceFullFrame=false;lastNet=0;lastState=0}
@@ -3729,7 +3826,6 @@ function useAction(){
 }
 $('seatAction').onclick=seatAction;$('useAction').onclick=useAction;
 $('callWaiter').onclick=()=>request('callWaiter');
-$('stairsAction').onclick=()=>{const op=stairAction(local);if(op)request(op)};
 for(const [button,op] of [['orderCoffee','orderCoffee'],['orderCroissant','orderCroissant'],['orderBoth','orderBoth']])$(button).onclick=()=>request(op);
 function contextualActions(){
  const offered=serviceOffer(local),options=orderMask(local),serviceBar=$('serviceActions');
@@ -3741,7 +3837,6 @@ function contextualActions(){
  $('serviceLabel').hidden=!offered;
  setText('serviceLabel',offered&&!options?'Waiter: Out of stock':'Waiter:');
  $('orderCoffee').hidden=!(options&1);$('orderCroissant').hidden=!(options&2);$('orderBoth').hidden=options!==3;serviceBar.hidden=!offered&&caller.hidden;
- const stair=stairAction(local);$('stairsRow').hidden=!stair;if(stair)setText('stairsAction',stair==='stairsDown'?'Go downstairs':'Go upstairs');
  const seatButton=$('seatAction'),seatBar=$('chairActions'),useButton=$('useAction'),grab=$('grab'),bar=$('actions')
  const eligible=eligibleNearby();
  if(tapped&&!eligible.some(({f})=>f===tapped))tapped=null;
@@ -3839,6 +3934,7 @@ function orbit(dt){
   // The café counter and kitchen equipment are never made transparent.
   // Keep the eye on their near side if they interrupt the annex camera.
   const obstacles=[{x:2.9,y:.78,z:6.05,w:3.65,h:1.48,d:1.15},...annexSolids.filter(c=>!c.floor&&c.h<2.5&&c.y>-.25&&c.w>.45&&c.d>.40)];
+  if(doorRay(focus,desired)){let lo=0,hi=1;for(let i=0;i<8;i++){let m=(lo+hi)/2;if(doorRay(focus,desired,m))hi=m;else lo=m}range=Math.min(range,Math.max(1.40,(lo-.06)*B.Vector3.Distance(focus,desired)))}
   for(const c of obstacles){
    const bounds=[V(c.x-c.w/2,c.y-c.h/2,c.z-c.d/2),V(c.x+c.w/2,c.y+c.h/2,c.z+c.d/2)];
    if(!overlaps(focus,desired,bounds,0,1))continue;

@@ -1,4 +1,4 @@
-# We Are Still Alive — v0.26
+# We Are Still Alive — v0.27
 A mobile-first, low-poly Parisian café physical simulation. No names or player badges appear in the 3D scene. Built with Babylon.js and Supabase Realtime; hosted on GitHub Pages.
 
 ## Play
@@ -120,3 +120,14 @@ The 16 visible spiral treads follow a single continuous static Havok collision s
 Database: apply `db/cafe-annex-bounds.sql` once to an existing installation. It only expands the bounded physical snapshot validation for the annex's depth and the cellar's negative height; it does not reset any room, change permissions or modify other tables. Existing snapshots remain version 1 and original stable object keys retain their meaning. Refresh older open browser tabs after deployment so that all participants have the same floor plan.
 
 Verification: `npm test` includes `tests/annex.cjs` (access the kitchen, pick up real crockery, descend, walk into WC, drop and restore object at basement elevation, return to ground floor); `npm run test:annex-match` checks real isolated Supabase room, guest descent, host handover and a subsequent late join after everyone disconnects. No public CAFE state is used by those tests.
+
+
+### v0.27 — a real café service room and public staircase
+
+The rear opening now extends the **public salon** to the spiral staircase, with matching café wainscoting and a separate entrance to the kitchen. A normal double-action swing door with a glazed porthole is a physical Havok body: walking into the doorway opens it away from the arriving person, and it closes gently once the way is clear. Its angle is shared in the existing authoritative world frame. No new user action is required.
+
+The kitchen is a separate tiled restaurant workspace: open commercial stainless-steel preparation benches, double sink and draining surface, six-burner gas range with two ovens, extractor baffles, upright professional refrigerator, prep island, cookware and shelving. The original physical objects and save keys are preserved.
+
+The staircase action row and the special ascent/descent request have been removed, including their network handlers. Both desktop and mobile movement use the ordinary physical walking controller. Only narrow stairs have a locally reduced pace and limited movement-direction assistance, and no movement continues automatically when the joystick is released. The outer spiral rail is collidable. No database migration or reset is needed. Refresh all older browser tabs to use the same layout.
+
+`tests/annex.cjs` now exercises ordinary movement through the physical kitchen door and down and back up the stairs, as well as basement object persistence. `npm run test:annex-match` exercises the actual guest movement broadcasts, shared door animation, the guest's descent, host migration and persistent objects in an isolated café.
