@@ -3,3 +3,6 @@
 #actions button[hidden]{display:none!important}#actions button:disabled{opacity:.6} @media(max-width:650px){}
 
 #actions{position:absolute;bottom:max(14px,env(safe-area-inset-bottom));right:max(14px,env(safe-area-inset-right));display:flex;align-items:center;gap:5px;padding:4px 5px;background:#261e18bd;border:1px solid #a68b657a;border-radius:4px;pointer-events:none;max-width:96vw;z-index:3;color:#f4e6c9;font:15px Georgia,serif}#actions[hidden]{display:none!important}#contextName{padding:0 5px}#actions button{pointer-events:auto;min-height:40px;padding:8px 12px;border-radius:3px;background:#30251ee0;font:14px Georgia,serif;touch-action:none;-webkit-touch-callout:none;user-select:none}#actions button:active{background:#823228}
+
+/* No native text selection, callouts or page gestures over the physical simulation. */
+html,body,#view,#hud,#menu,button{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;touch-action:none}html,body{position:fixed;inset:0;overscroll-behavior:none}

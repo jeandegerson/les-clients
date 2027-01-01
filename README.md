@@ -1,12 +1,12 @@
-# We Are Still Alive — v0.16
+# We Are Still Alive — v0.17
 A mobile-first, low-poly Parisian café physical simulation. No names or player badges appear in the 3D scene. Built with Babylon.js and Supabase Realtime; hosted on GitHub Pages.
 
 ## Play
 Open https://jeandegerson.github.io/we-are-still-alive/ on a WebGL-enabled browser. Rotate a phone to landscape. Select **Enter the café** to join the same public café as other visitors (maximum four clients). The café is always available, even alone. Late visitors join the current café without resetting its objects. There is no separate practice mode, countdown, tasks, score or forced match end.
 
-- Drag on the left to move and on the right to orbit. Horizontal orbit is reversed from v0.8. Pinch or tap + and − for zoom. Double tap on the right or tap ◎ to recenter.
-- Look towards a nearby object with the camera. Only the eligible object becomes 40% brighter; the contextual action appears at the bottom right. Pick up a portable item or Grab a large object/person. Put down releases held objects; Release also frees you from another player’s grip.
-- On desktop, move with WASD or arrows, drag to orbit, scroll to zoom, and use E or Space to grab and release.
+- Drag on the left to move and on the right to orbit. Horizontal orbit is reversed from v0.8. Camera distance is fixed at 5.15 metres (previously 4.35). Pinch, double-tap and scroll cannot zoom.
+- Look towards a nearby object with the camera, or tap the visible object directly. Only the eligible object becomes 40% brighter; the contextual action appears at the bottom right. Pick up a portable item or Grab a large object/person. Put down releases held objects; Release also frees you from another player’s grip.
+- On desktop, move with WASD or arrows, drag to orbit, click nearby items to select, and use E or Space to grab and release.
 
 Arms swing with the stride and reach forward near obstacles. Small objects are attached at their actual hand-grip points, and both hands support a spread newspaper, trays and pots. Held light objects no longer chase the hands as loose rigid bodies; they recover their real Havok body and hand momentum on release.
 
@@ -18,7 +18,7 @@ Arms swing with the stride and reach forward near obstacles. Small objects are a
 
 ## Café behaviour
 
-One customer and one waiter share the same physics as players. Customers take breaks, look for open chairs and react to disturbances. The waiter checks on falls and tries to return dropped service items to the bar. Characters steer around nearby obstacles and can get stuck in clutter. Camera obstruction is estimated with segment tests against architectural bounds. Only intervening architectural walls, framing and the canopy fade when they obstruct the player; counters, furniture, vegetation and other fixtures remain opaque. The orbit is unchanged.
+One customer and one waiter share the same physics as players. Customers take breaks, look for open chairs and react to disturbances. The waiter checks on falls and tries to return dropped service items to the bar. Characters steer around nearby obstacles and can get stuck in clutter. Camera obstruction is estimated with segment tests against architectural bounds. Only intervening architectural walls, their attached window frames, signs, balconies and the canopy fade when they obstruct the player; counters, furniture, vegetation and other fixtures remain opaque. The viewing angle still follows the player’s orbit input, never an obstruction.
 
 ## Visual identity
 The café has redesigned low-poly human models with tapered anatomy, tailored
@@ -30,7 +30,7 @@ awnings, warm pendant lamps, a working-looking counter, and a distant iron
 tower framed by street architecture. Photographic CC0 limestone, cobbles,
 paving and timber textures are downsampled for a nostalgic rendering style,
 with static material shading and a baked floor-shadow layer. There are no
-dynamic shadow maps or full-screen post-processing. The original collision
+dynamic shadow maps; one lightweight FXAA pass softens edges. The original collision
 bounds, item positions, two NPCs, physics rig and interactions remain.
 See [material credits](art/CREDITS.md).
 
@@ -40,7 +40,7 @@ Havok runs at 60 fixed steps per simulated second, limited to three substeps per
 
 Each player and NPC has ten dynamic bodies joined by nine limited joints throughout play. The chair stays independent. Seated NPCs use real chair contact. Joint motors follow walking and sitting targets and yield to collisions. A hard impact releases the motors, then the controller helps the torso rise and waits for a supported upright stance before restoring control. Obstacles can prevent recovery. The host streams joint rotations throughout play. The active bodies increase CPU use on the room host. The hand controller drives the physical arm joints toward their grip targets; loose objects retain Havok physics.
 
-One room host runs the simulation. Other players send movement and actions and interpolate replicated poses. Dynamic objects use quantized changes and periodic full updates. A host change can lose momentum. Closing or suspending the host tab can interrupt play. Rooms use public Supabase Realtime channels and rely on cooperative clients. The renamed v0.16 café uses a separate Realtime channel from earlier builds. The first visitor begins the continuous café session; late visitors receive the current snapshot without resetting the world. The host is elected through presence.
+One room host runs the simulation. Other players send movement and actions and interpolate replicated poses. Dynamic objects use quantized changes and periodic full updates. A host change can lose momentum. Closing or suspending the host tab can interrupt play. Rooms use public Supabase Realtime channels and rely on cooperative clients. The v0.17 café retains the compatible v0.16 Realtime channel; older incompatible builds use separate channels. The first visitor begins the continuous café session; late visitors receive the current snapshot without resetting the world. The host is elected through presence.
 
 ## Sound
 Ambient city and café loops are removed; no continuous background audio is fetched or played.
@@ -68,3 +68,6 @@ The contextual Sit/Stand action uses the existing physical chair controller, res
 
 ### v0.16 camera and hand interaction
 The awning has its own oriented obstruction volumes and fades only when between the camera and character. Selection uses a directional cone and individual material variants, with no brightness accumulation or global material mutation. Props held in either hand are anchored to their actual grip points on the rendered avatar, including on guests. A separate plate remains on the table when lifting coffee. The newspaper has a printed paper surface, folded leaves and a curved two-page spread in the hands; arm bend targets adjust from real wrist positions. Coffee is held through its handle, stays upright during raising, and tilts for a sip at the mouth. All previous low-load graphics and audio choices are retained.
+
+### v0.17 fixed camera and direct selection
+The camera is fixed at 5.15 metres, with orbit input retained but no zoom controls or gestures. A short tap or click ray-selects visible, reachable objects even outside the look cone; dragging and two-thumb movement/orbit remain separate. Dragging or moving out of reach clears the tapped target. Safari gesture cancellation and CSS suppress browser selection and touch callouts during play. Nearby building wall groups include attached masonry, glazing, windows, signs and balcony details; occlusion uses the actual current player position, not the lagged camera focus. Furniture and the bar remain opaque.

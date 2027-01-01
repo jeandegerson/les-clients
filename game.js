@@ -266,6 +266,7 @@ function mansard(x,z,w,h,d,detail){
  }
 }
 function apartment(x,z,w,h,d,detail=true){
+ const first=staticMeshes.length;
  box('building',x,h/2,z,w,h,d,'stone');
  box('building plinth',x,.48,z-d/2-.06,w,.96,.17,'trim');
  box('cornice',x,h-.12,z,w+.24,.20,d+.24,'trim');box('cornice lower',x,h-.31,z,w+.12,.12,d+.14,'trim');
@@ -280,6 +281,9 @@ function apartment(x,z,w,h,d,detail=true){
   box('side sill',xx+side*.11,yy-.82,zz,.25,.10,1.02,'trim')
  }
  mansard(x,z,w,h,d,detail)
+ // Keep nearby masonry and all its attached ornament in the same camera
+ // cutaway group. Otherwise windows, balconies and cornices survive the wall.
+ if(z<=12){const group=x===0?'back block':x<0?'west block':'east block';for(const mesh of staticMeshes.slice(first))mesh.cameraScreen=group}
 }
 // Real upper street frontage attached to the café: no ceiling or collisions
 // are inserted. The upper storeys provide a coherent Haussmann silhouette.
@@ -299,7 +303,10 @@ for(let side of [-1,1])for(let j=0;j<3;j++){
   box('side sill',x+side*.10,y-.80,z,.29,.10,1.13,'trim')
  }
 }
+const roofStart=staticMeshes.length;
 mansard(0,3.85,10.25,9.90,7.4,true);
+for(const mesh of staticMeshes.slice(roofStart))mesh.cameraScreen='roof';
+
 apartment(0,10.9,10.4,10.9,3.5,false);apartment(-11.2,4.5,9.2,11,13,true);apartment(11.2,4.5,9.2,11.8,13,true);apartment(-12,18,12,10,10,false);apartment(13,18,11,12,10,false);
 function parisTree(x,z,scale=1){
  rod('tree trunk',V(x,0,z),V(x+.17*scale,2.9*scale,z-.11*scale),.14*scale,'wood');
@@ -671,14 +678,17 @@ for(let j=0;j<7;j++){
 }
 tower(48,-7.7);
 // Architectural walls, their framing and the café canopy may fade; movable furniture remains opaque.
-const frontNames=new Set(['front pilaster','front lintel','facade base','window stile','column','trim','parapet','pane rail']);
+const frontNames=new Set(['front pilaster','front lintel','facade base','window stile','column','trim','parapet','pane rail','café window glazing','front window frame lower','front window frame upper','facade stringcourse','sign','blade sign mounting','blade sign iron bracket','vertical cafe sign']);
+const upperFrontNames=new Set(['window reveal','window stone surround','glass inset','window mullion','window transom','sill','window lintel','balcony slab','balcony iron upright','balcony iron diagonal','balcony iron rail','window flower box','geranium leaves','geranium flower']);
+const sideNames=new Set(['left wall','left wood','right wall','right wood','upper side wall','side window stone','side window glass','side window sash','side sill','frame','print','print inset','print lettering']);
 const screens=new Map()
 function partition(m){
  const n=m.name,p=m.position
+ if(m.cameraScreen)return m.cameraScreen
  if(['awning','awning valance','awning piping'].includes(n))return 'canopy'
- if(frontNames.has(n)&&Math.abs(p.z)<.25||n==='upper facade wall')return 'front'
- if(n==='rear wall'||n==='wainscot')return 'rear'
- if(['left wall','left wood','right wall','right wood','upper side wall'].includes(n))return p.x<0?'left':'right'
+ if((frontNames.has(n)&&Math.abs(p.z)<.8&&Math.abs(p.x)<=5.2)||n==='upper facade wall'||(upperFrontNames.has(n)&&p.y>3.3&&Math.abs(p.z)<.8&&Math.abs(p.x)<5.2))return 'front'
+ if(n==='rear wall'||n==='wainscot'||(['mirror','glass'].includes(n)&&p.z>7))return 'rear'
+ if(sideNames.has(n)&&Math.abs(p.x)>4.4&&Math.abs(p.x)<5.35&&p.z>-.2&&p.z<7.6)return p.x<0?'left':'right'
  // Nearby building masses represent continuous exterior masonry walls.
  if(n==='building'&&p.z<=12)return Math.abs(p.x)<6?'back block':p.x<0?'west block':'east block'
  return null
@@ -697,6 +707,10 @@ for(let i=staticMeshes.length-1;i>=0;i--){
  group.parts.push(m);staticMeshes.splice(i,1)
 }
 for(const g of screens.values()){
+ // Reject distant groups with one broad test before inspecting their pieces.
+ const min=V(Infinity,Infinity,Infinity),max=V(-Infinity,-Infinity,-Infinity);
+ for(const [lo,hi] of g.bounds){min.minimizeInPlace(lo);max.maximizeInPlace(hi)}
+ g.broad=[min,max];
  for(const material of new Set(g.parts.map(o=>o.material))){
   const m=B.Mesh.MergeMeshes(g.parts.filter(o=>o.material===material),true,true)
   m.freezeWorldMatrix();g.meshes.push(m)
@@ -717,11 +731,11 @@ function overlaps(eye,aim,box,marginScale=1){
 function fadeScreens(aim,dt){
  const head=aim&&aim.add(V(0,.66,0)),low=aim&&aim.add(V(0,-.54,0))
  for(const g of screens.values()){
-  const blocked=aim&&(g.oriented.length?g.oriented.some(({inverse,box})=>{
+  const blocked=aim&&[aim,head,low].some(target=>overlaps(camera.position,target,g.broad))&&(g.oriented.length?g.oriented.some(({inverse,box})=>{
    const eye=B.Vector3.TransformCoordinates(camera.position,inverse);
    return [aim,head,low].some(target=>overlaps(eye,B.Vector3.TransformCoordinates(target,inverse),box,0))
   }):g.bounds.some(box=>overlaps(camera.position,aim,box)||overlaps(camera.position,head,box)||overlaps(camera.position,low,box)))
-  const goal=blocked?.055:1
+  const goal=blocked?.025:1
   if(g.alpha===goal)continue
   g.alpha=aim?goal+(g.alpha-goal)*Math.exp(-dt*(blocked?23:13)):1
   if(Math.abs(g.alpha-goal)<.008)g.alpha=goal
@@ -1659,23 +1673,50 @@ function highlight(f){
   highlightMeshes.push([m,original]);m.material=bright
  }
 }
-function nearby(){
+// Both look and tap use exactly the same range/availability rules.
+function eligibleNearby(){
  if(local.hard||local.busy||local.pulledBy||held&&local.seat)return []
- const list=[],sin=Math.sin(angle),cos=Math.cos(angle)
+ const list=[]
  for(const f of [...things,...people()]){
-  if(f===local||f.busy||f.hold?.startsWith("person:")||f.hold?.startsWith("piece:")||f.owner||f.used||f.pulledBy||f.grip||local.seat===f)continue
+  if(f===local||f.busy||f.hold?.startsWith("person:")||f.hold?.startsWith("piece:")||f.owner||f.used||f.pulledBy||f.grip||local.seat===f||!f.root.isEnabled())continue
   if(held&&(!chairs.includes(f)||!canSit(local,f)))continue
   const big=heavy(f),p=big?pointOf(f,anchor(local,f)):f.root.position
   const x=p.x-local.x,z=p.z-local.z,d=Math.hypot(x,z)
   if(d>(big?1.04:1.18)||d<.045)continue
+  // A transparent camera wall still prevents reaching an item through it.
+  if(colliders.some(c=>c.z<.15||c.z>7.3||Math.abs(c.x)>4.8 ? [0.25,.5,.75].some(t=>Math.abs(local.x+x*t-c.x)<c.w/2&&Math.abs(local.z+z*t-c.z)<c.d/2):false))continue
+  list.push({f,big,x,z,d})
+ }
+ return list
+}
+function nearby(eligible=eligibleNearby()){
+ const list=[],sin=Math.sin(angle),cos=Math.cos(angle)
+ for(const {f,big,x,z,d} of eligible){
   const forward=x*sin+z*cos,side=Math.abs(x*cos-z*sin)
   if(forward<=0||side>forward*.44)continue
-  // Do not select through the façade or exterior walls. Props on the bar
-  // remain reachable above the counter, and furniture itself is not a wall.
-  if(colliders.some(c=>c.z<.15||c.z>7.3||Math.abs(c.x)>4.8 ? [0.25,.5,.75].some(t=>Math.abs(local.x+x*t-c.x)<c.w/2&&Math.abs(local.z+z*t-c.z)<c.d/2):false))continue
   list.push({f,score:side/Math.max(.01,forward)+d*.065+(big?.10:0)})
  }
  return list.sort((a,b)=>a.score-b.score).map(o=>o.f)
+}
+let tapped=null;
+function tapTarget(ray){
+ const eligible=eligibleNearby(),roots=new Map(eligible.map(({f})=>[f.root,f]));
+ if(!roots.size)return null;
+ const hit=scene.pickWithRay(ray,m=>{
+  if(!m.isEnabled()||!m.isVisible||m.visibility<.15||!m.material||m.material.alpha<.12||m.name.includes('shade')||m.name.includes('shadow')||m.name.includes('coffee puddle')||m.name==='falling coffee')return false;
+  for(let p=m;p;p=p.parent)if(p===local.root)return false;
+  return true
+ },false)
+ if(!hit?.hit)return null;
+ for(let p=hit.pickedMesh;p;p=p.parent)if(roots.has(p))return roots.get(p)
+ return null
+}
+function selectAt(x,y){
+ if(!playing)return;
+ const rect=canvas.getBoundingClientRect();
+ const ray=scene.createPickingRay(x-rect.left,y-rect.top,B.Matrix.Identity(),camera);
+ tapped=tapTarget(ray);
+ contextualActions()
 }
 
 function gripTransform(f,a,physical=true){
@@ -1850,7 +1891,7 @@ function locate(f){
 function pass(x,z){if(x< -4.75||x>4.75||z< -5.3||z>7.03)return false;return !colliders.some(c=>Math.abs(x-c.x)<c.w/2+.21&&Math.abs(z-c.z)<c.d/2+.21)}
 function advance(a,dx,dz){if(pass(a.x+dx,a.z))a.x+=dx;if(pass(a.x,a.z+dz))a.z+=dz}
 const PUBLIC_CAFE='CAFE', CHANNEL_PREFIX='we-are-still-alive-cafe-v016:';
-let playing=false,room='',channel=null,client=null,online=false,players=[],host='',id='',start=0,held=null,selected=null,camYaw=0,zoom=4.35,joy={x:0,y:0},keys={},moveId=null,origin=[0,0],lastNet=0,lastState=0;
+let playing=false,room='',channel=null,client=null,online=false,players=[],host='',id='',start=0,held=null,selected=null,camYaw=0,joy={x:0,y:0},keys={},moveId=null,origin=[0,0],lastNet=0,lastState=0;
 let spawned=false,forceFullFrame=false
 function send(event,payload){if(channel&&online)channel.send({type:'broadcast',event,payload})}
 function pack(f){
@@ -2077,7 +2118,7 @@ function tickWorld(dt,now){
  send('frame',{by:id,start,seq:++seq,objects,actors:people().map(a=>[a.id,...pack(a),a.yaw,a.vx,a.vz,+!!a.hard,a.seat?.i??-1,a.hold,a.links?a.parts.flatMap(l=>(l.rotationQuaternion||originQ()).asArray().map(n=>+n.toFixed(3))):null,+!!a.settled,+!!a.pulledBy,a.use||null,Math.round((a.usePose||0)*1000),Math.round((a.sipAngle||0)*1000)])})
 }
 
-function reset(){cancelInput();clearSelection();focus=null;lastView=0;moveId=null;joy={x:0,y:0};fingers.clear();angle=camYaw=0;elevation=pitch=.27;range=zoom=4.35;resetRoom();spawned=false;remote.forEach(a=>a.root.dispose());remote.clear();start=0;forceFullFrame=false;lastNet=0;lastState=0}
+function reset(){cancelInput();clearSelection();focus=null;lastView=0;moveId=null;joy={x:0,y:0};fingers.clear();angle=camYaw=0;elevation=pitch=.27;resetRoom();spawned=false;remote.forEach(a=>a.root.dispose());remote.clear();start=0;forceFullFrame=false;lastNet=0;lastState=0}
 function begin(code=PUBLIC_CAFE){if(!ready||playing)return;players=[];host='';room=code;id=crypto.randomUUID();reset();let style=parseInt(id.slice(0,3),16)%9;local.root.dispose();Object.assign(local,actor(id,style,...spawn[0]));local.root.setEnabled(true);camYaw=0;playing=true;$('menu').hidden=true;$('hud').hidden=false;cafeAudio?.start();connect()}
 function back(){cafeAudio?.stop();playing=false;online=false;const old=channel;channel=null;if(old&&client)client.removeChannel(old);reset();local.root.setEnabled(false);$('hud').hidden=true;$('menu').hidden=false;$('status').textContent='';joy={x:0,y:0};keys={}}
 function fail(msg){back();$('status').textContent=msg}
@@ -2098,7 +2139,7 @@ const current=channel;channel.on('presence',{event:'sync'},()=>{
 listen(channel)
 channel.subscribe(async(status)=>{if(channel!==current||!playing)return;if(status==='SUBSCRIBED'){online=true;await current.track({joined:Date.now()})}else if(status==='CHANNEL_ERROR'||status==='TIMED_OUT'||status==='CLOSED'){if(playing)fail('Connection interrupted. Please try entering again.')}});
 }
-$('enter').onclick=()=>begin();$('leave').onclick=back;let stickStart=0,actionPointer=null
+$('enter').onclick=()=>begin();$('leave').onclick=back;let actionPointer=null
 function release(){
  if(local.pulledBy||local.busy)request('escape')
  else if(held)request('drop')
@@ -2132,7 +2173,9 @@ function useAction(){
 $('seatAction').onclick=seatAction;$('useAction').onclick=useAction;
 function contextualActions(){
  const seatButton=$('seatAction'),useButton=$('useAction'),grab=$('grab'),bar=$('actions')
- highlight(nearby()[0]||null)
+ const eligible=eligibleNearby();
+ if(tapped&&!eligible.some(({f})=>f===tapped))tapped=null;
+ highlight(tapped||nearby(eligible)[0]||null)
  const free=!local.hard&&!local.busy&&!local.pulledBy
  const sit=local.seat||selected&&canSit(local,selected)
  seatButton.hidden=!sit||!free
@@ -2150,69 +2193,60 @@ function contextualActions(){
  bar.hidden=seatButton.hidden&&useButton.hidden&&grab.hidden
 }
 function cancelInput(){
- fingers.clear();keys={};joy={x:0,y:0};moveId=actionPointer=null;previousTap=0
+ fingers.clear();keys={};joy={x:0,y:0};moveId=actionPointer=lookId=null;tapped=null
 }
 const fingers=new Map()
 if($('look').style){$('look').style.width='55%';$('look').style.height='100%';$('leave').style.zIndex='2'}
-
-let pitch=.27,angle=0,elevation=.27,range=4.35,previousTap=0
-function pinch(){const [a,b]=fingers.values();return Math.hypot(a.x-b.x,a.y-b.y)}
-function home(){camYaw=angle+Math.atan2(Math.sin(local.yaw-angle),Math.cos(local.yaw-angle));pitch=.27;zoom=4.35}
-const pad=$('look')
-const stick=$('move')
+let pitch=.27,angle=0,elevation=.27,lookId=null
+const CAMERA_RANGE=5.15;
+const pad=$('look'),stick=$('move')
 if(stick.style)stick.style.height='100%'
-for(const [name,fn] of [['near',()=>zoom=clamp(zoom-.8,2.35,7)],['far',()=>zoom=clamp(zoom+.8,2.35,7)],['center',home]]){
- const control=$(name)
- control.addEventListener('pointerdown',e=>{e.preventDefault();fn()})
- control.onclick=e=>{if(e.detail===0)fn()}
-}
-function finger(x,y){return {x,y,start:performance.now(),travel:0}}
 for(const zone of [stick,pad]){
  zone.addEventListener('pointerdown',e=>{
-  if(fingers.size>=2)return
-  zone.setPointerCapture(e.pointerId)
-  if(zone===stick&&moveId===null&&e.pointerType!=='mouse'){
-   stickStart=performance.now();moveId=e.pointerId;origin=[e.clientX,e.clientY];return
-  }
-  // Preserve an active movement stick. A resting left thumb can join a pinch.
-  if(moveId!==null&&performance.now()-stickStart<85&&!fingers.size&&Math.hypot(joy.x,joy.y)<.09){
-   fingers.set(moveId,finger(...origin));moveId=null;joy={x:0,y:0}
-  }
-  fingers.set(e.pointerId,finger(e.clientX,e.clientY))
-  if(fingers.size===2)for(const f of fingers.values())f.travel=99
+  if(!playing||e.button>0||fingers.size>=2)return
+  const moving=zone===stick&&e.pointerType!=='mouse';
+  if(moving?moveId!==null:lookId!==null)return
+  e.preventDefault();zone.setPointerCapture(e.pointerId);
+  const f={x:e.clientX,y:e.clientY,start:performance.now(),travel:0,multi:false};
+  fingers.set(e.pointerId,f);
+  if(moving){moveId=e.pointerId;origin=[e.clientX,e.clientY]}else lookId=e.pointerId;
+  if(fingers.size>1)for(const other of fingers.values())other.multi=true
  })
  zone.addEventListener('pointermove',e=>{
+  const f=fingers.get(e.pointerId);if(!f)return;
+  e.preventDefault();
+  const dx=e.clientX-f.x,dy=e.clientY-f.y;
+  f.x=e.clientX;f.y=e.clientY;f.travel+=Math.hypot(dx,dy);
+  if(f.travel>=7)tapped=null;
   if(e.pointerId===moveId){
-   const x=(e.clientX-origin[0])/36,y=(e.clientY-origin[1])/36,m=Math.max(1,Math.hypot(x,y))
+   const x=(e.clientX-origin[0])/36,y=(e.clientY-origin[1])/36,m=Math.max(1,Math.hypot(x,y));
    joy={x:x/m,y:y/m};return
   }
-  const f=fingers.get(e.pointerId);if(!f)return
-  const duo=fingers.size===2,old=duo?pinch():0
-  const dx=e.clientX-f.x,dy=e.clientY-f.y
-  f.x=e.clientX;f.y=e.clientY;f.travel+=Math.hypot(dx,dy)
-  if(duo){zoom=clamp(zoom*Math.max(15,old)/Math.max(15,pinch()),2.35,7);return}
-  camYaw+=dx*.0078;pitch=clamp(pitch+dy*.005,-.055,1.12)
+  if(e.pointerId===lookId&&f.travel>=7){camYaw+=dx*.0078;pitch=clamp(pitch+dy*.005,-.055,1.12)}
  })
+ // iOS Safari's native gestures also need an explicit non-passive guard.
+ for(const event of ['touchmove','touchend'])zone.addEventListener(event,e=>{if(playing)e.preventDefault()},{passive:false})
 }
-window.addEventListener('wheel',e=>{if(playing){e.preventDefault();zoom=clamp(zoom*Math.exp(e.deltaY*.0013),2.35,7)}},{passive:false})
+for(const event of ['gesturestart','gesturechange','gestureend','dblclick','contextmenu','selectstart'])document.addEventListener(event,e=>{if(playing)e.preventDefault()},{passive:false})
+window.addEventListener('wheel',e=>{if(playing)e.preventDefault()},{passive:false})
 function clear(e){
  if(e.pointerId===moveId){moveId=null;joy={x:0,y:0}}
- const f=fingers.get(e.pointerId),now=performance.now()
- if(f&&e.type==='pointerup'&&f.travel<7&&now-f.start<260){if(previousTap&&now-previousTap<350)home();previousTap=now}
- fingers.delete(e.pointerId)
+ if(e.pointerId===lookId)lookId=null;
+ const f=fingers.get(e.pointerId);fingers.delete(e.pointerId);
+ if(f&&e.type==='pointerup'&&!f.multi&&f.travel<7&&performance.now()-f.start<300)selectAt(e.clientX,e.clientY)
 }
 let focus=null,lastView=0
 function orbit(dt){
  const k=1-Math.exp(-18*dt)
- angle+=(camYaw-angle)*k;elevation+=(pitch-elevation)*k;range+=(zoom-range)*(1-Math.exp(-10*dt))
+ angle+=(camYaw-angle)*k;elevation+=(pitch-elevation)*k
  const torso=V(0,1.16,0).applyRotationQuaternion(local.root.rotationQuaternion).addInPlace(local.root.position)
  const target=V(local.x,clamp(torso.y-.14,.62,2.65),local.z)
  if(!focus||B.Vector3.DistanceSquared(target,focus)>4)focus=target
  else B.Vector3.LerpToRef(focus,target,1-Math.exp(-14*dt),focus)
- const reach=range*Math.cos(elevation)
- camera.position.set(focus.x-Math.sin(angle)*reach,Math.max(.29,focus.y+range*Math.sin(elevation)),focus.z-Math.cos(angle)*reach)
+ const reach=CAMERA_RANGE*Math.cos(elevation)
+ camera.position.set(focus.x-Math.sin(angle)*reach,Math.max(.29,focus.y+CAMERA_RANGE*Math.sin(elevation)),focus.z-Math.cos(angle)*reach)
  camera.setTarget(focus)
- fadeScreens(focus,dt)
+ fadeScreens(target,dt)
 }
 for(let el of [$('move'),$('look')])for(let type of ['pointerup','pointercancel','lostpointercapture'])el.addEventListener(type,clear);
 window.addEventListener('keydown',e=>{
