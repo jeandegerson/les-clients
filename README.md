@@ -1,4 +1,4 @@
-# We Are Still Alive — v0.29
+# We Are Still Alive — v0.30
 A mobile-first, low-poly Parisian café physical simulation. No names or player badges appear in the 3D scene. Built with Babylon.js and Supabase Realtime; hosted on GitHub Pages.
 
 ## Play
@@ -155,3 +155,7 @@ The existing regular customer is a physical café visitor: after spending severa
 Pigeons seek real dropped croissants on the terrace; they retreat from approaching people, peck portions gradually and consume the existing pastry rather than spawning new food. Their compact pose/mode fields ride on the existing multiplayer frame so all participants see the same feeding. Customer visit/absence timings are saved as optional fields in the existing snapshot; world time pauses when nobody is present. No database migration or reset is needed.
 
 Verification: `tests/street-life.cjs` covers a physical departure and return, actual table service, pedestrian render budget, real consumed pastry and saved exterior/absence state. `npm run test:street-match` exercises the same real shared food and visitor state through host handoff and complete reconnection in an isolated diagnostic room.
+
+### v0.30 — people of the street
+
+Five recurring people share exactly the same anatomical meshes, hair, clothing, materials and rig as the café's players and NPCs. Four are available to walk the pavements; the fifth is the current physical customer. The identity of the customer rotates: an approaching pedestrian turns into the café from their actual position and keeps their appearance, walks to a free chair, orders and consumes real food/drinks, and eventually leaves. The departing person returns to street traffic after walking out of view. There is no duplicate background copy of the customer. The existing waiter and single physical customer limit are maintained; the other people require no ragdolls. All model variants reuse geometry and texture buffers. The visitor identity, street clock and pedestrian route phases are included in the existing host frame and optional checkpoint fields (no migration/reset). The live room is conserved.

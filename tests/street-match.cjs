@@ -17,15 +17,19 @@ const assert=require('node:assert/strict'),game=require('./harness.cjs');
  await wait(()=>b.go(`things[${fi}].used&&things[${fi}].bites===3`),[a,b]);
  const rev=a.go('worldSave.revision');await wait(()=>a.go('worldSave.revision')>rev,[a,b],14000);
  assert(a.go('customer.streetMode==="away"'),'visitor stays absent until his return timer');
+ a.go('for(let i=0;i<60*180&&customer.streetMode==="away";i++)simulate(timestep)');
+ assert(a.go('customer.streetMode==="inbound"&&customer.appearance===1&&!people().includes(customer)'));
+ await wait(()=>b.go("npcs[0].streetMode==='inbound'&&npcs[0].appearance===1&&npcs[0].root.isEnabled()"),[a,b]);
+ assert(b.go('!streetWalkers[1].root.isEnabled()'),'no duplicate visiting person on guest');
  a.element('leave').onclick();await wait(()=>b.d.state.players.length===1&&b.go('authority()'),[b]);
- assert(b.go("npcs[0].streetMode==='away'&&!people().includes(npcs[0])"));
- b.go(`globalThis.visitor=npcs[0];globalThis.normalThink=think;think=()=>{};for(let i=0;i<60*110&&visitor.streetMode;i++)simulate(timestep)`);
- assert(b.go("visitor.streetMode===null&&people().includes(visitor)&&visitor.root.isEnabled()"),'after migration the same visitor returns physically');
+ assert(b.go("npcs[0].streetMode==='inbound'&&!people().includes(npcs[0])&&npcs[0].appearance===1"));
+ b.go(`globalThis.visitor=npcs[0];globalThis.normalThink=think;think=()=>{};for(let i=0;i<60*180&&visitor.streetMode;i++)simulate(timestep)`);
+ assert(b.go("visitor.streetMode===null&&people().includes(visitor)&&visitor.root.isEnabled()&&visitor.appearance===1"),'after migration the next street identity enters physically');
  b.element('leave').onclick();await sleep(800);
  c=await game({live:true});c.go('begin('+JSON.stringify(room)+')');await wait(()=>c.d.state.start&&c.go('authority()'),[c]);
  assert(c.go(`things[${fi}].used&&things[${fi}].bites===3`),'food consumption survives full reconnect');
- assert(c.go("!npcs[0].streetMode&&npcs[0].root.isEnabled()"));
- console.log('PASS shared exterior visit state, real food consumption, host migration, return and persistence',room)
+ assert(c.go("!npcs[0].streetMode&&npcs[0].root.isEnabled()&&npcs[0].appearance===1"));
+ console.log('PASS shared exterior visit state, real food consumption, host migration, new visitor identity and persistence',room)
  }finally{for(const g of [a,b,c].filter(Boolean))if(g.d.state.playing)g.element('leave').onclick()}
  process.exit(0)
 })().catch(e=>{console.error(e);process.exit(1)})

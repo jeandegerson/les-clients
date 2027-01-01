@@ -64,6 +64,27 @@ function create(B,scene){
   strap('canvas shoulder strap',[[.16,1.44,-.09],[.19,1.43,.11],[.19,1.21,.156],[.23,.98,.115]]);
   strap('canvas rear strap',[[.16,1.44,-.09],[.19,1.26,-.146],[.23,.98,-.116]]);
  }
+ // The same anatomical mesh and texture set is used by every person,
+ // including pavement walkers. Only clothing/hair combinations vary.
+ const appearances=[
+  {mature:true,earth:true,short:true},
+  {mature:false,earth:false,short:false},
+  {mature:false,earth:true,short:true},
+  {mature:true,earth:false,short:true},
+  {mature:false,earth:true,short:false}
+ ];
+ function dress(a,s){
+  for(const old of a.body.getChildMeshes())old.dispose(false,false);
+  const waiter=a.waiter,npc=a.id==='npc0',look=appearances[a.appearance];
+  const mature=waiter||(look?look.mature:npc),earth=!waiter&&(look?look.earth:npc||a.style%3===0);
+  const short=waiter||(look?look.short:mature||earth);
+  mesh(a,s,waiter?'skin-short':'skin-long',mature?'skin-mature.jpg':'skin-young.jpg');
+  mesh(a,s,waiter?'waiter':'jacket',waiter?'waiter.jpg':earth?'jacket-earth.jpg':'jacket-navy.jpg');
+  mesh(a,s,'shoes','shoes.jpg');const hair=short?'hair-short':'hair-curly';mesh(a,s,hair,hair+'.png');mesh(a,s,'eyes','eyes.jpg');mesh(a,s,'brows','brows.png');
+  if(waiter)apron(a,s);else if(!earth)tote(a);
+  a.human={skeleton:s,appearance:a.appearance,triangles:a.body.getChildMeshes().reduce((n,m)=>n+m.getTotalIndices()/3,0)};
+ }
+ api.restyle=a=>{if(!api.ready)return;if(!a.human)api.apply(a);else if(a.human.appearance!==a.appearance)dress(a,a.human.skeleton)};
  api.apply=a=>{
   if(!api.ready||a.human)return;
   const s=new B.Skeleton('human rig '+a.id,'human-'+a.id,scene);
@@ -72,13 +93,7 @@ function create(B,scene){
   const nodes=[a.head,...a.arms,...a.fore,...a.legs,...a.shins],parents=[0,0,0,2,3,0,0,6,7],bones=[root];
   for(let i=0;i<nodes.length;i++){const n=nodes[i],bone=new B.Bone(n.name+' '+i,s,bones[parents[i]],B.Matrix.Translation(n.position.x,n.position.y,n.position.z),null,null,i+1);bone.linkTransformNode(n);bones.push(bone)}
   s.computeAbsoluteMatrices(true);
-  for(const old of a.body.getChildMeshes())old.dispose(false,false);
-  const waiter=a.waiter,npc=a.id==='npc0',mature=waiter||npc,earth=npc||(!waiter&&a.style%3===0);
-  mesh(a,s,waiter?'skin-short':'skin-long',mature?'skin-mature.jpg':'skin-young.jpg');
-  mesh(a,s,waiter?'waiter':'jacket',waiter?'waiter.jpg':earth?'jacket-earth.jpg':'jacket-navy.jpg');
-  mesh(a,s,'shoes','shoes.jpg');const hair=mature||earth?'hair-short':'hair-curly';mesh(a,s,hair,hair+'.png');mesh(a,s,'eyes','eyes.jpg');mesh(a,s,'brows','brows.png');
-  if(waiter)apron(a,s);else if(!earth)tote(a);
-  a.human={skeleton:s,triangles:a.body.getChildMeshes().reduce((n,m)=>n+m.getTotalIndices()/3,0)};a.root.onDisposeObservable.add(()=>s.dispose());
+  dress(a,s);a.root.onDisposeObservable.add(()=>s.dispose());
  };
  return api;
 }

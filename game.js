@@ -1249,8 +1249,8 @@ function combine(node){
  const combined=B.Mesh.MergeMeshes(list,true,true,undefined,false,false);
  if(combined){combined.material=mats.vertex;combined.isPickable=false;combined.setParent(node)}
 }
-function actor(id,style,x,z,waiter=false){
- const a={id,style,x,z,jx:0,jz:0,inX:0,inZ:0,lastShock:-1,noSit:0,stagger:0,yaw:0,vx:0,vz:0,walk:0,pose:'stand',hold:null,hard:false,hit:0,settled:false,use:null,usePose:0,useStart:0,wishX:0,wishZ:0,waiter,tx:x,tz:z,tYaw:0};
+function actor(id,style,x,z,waiter=false,appearance){
+ const a={id,style,appearance,x,z,jx:0,jz:0,inX:0,inZ:0,lastShock:-1,noSit:0,stagger:0,yaw:0,vx:0,vz:0,walk:0,pose:'stand',hold:null,hard:false,hit:0,settled:false,use:null,usePose:0,useStart:0,wishX:0,wishZ:0,waiter,tx:x,tz:z,tYaw:0};
  const root=new B.TransformNode('person',scene);a.root=root;const body=new B.TransformNode('body',scene);body.parent=root;a.body=body;a.shade=shadow(x,z,.77,.62);root.onEnabledStateChangedObservable.add(enabled=>a.shade.setEnabled(enabled));root.onDisposeObservable.add(()=>a.shade.dispose());
  if(humanModels?.ready){
   a.head=new B.TransformNode('neck',scene);a.head.parent=body;a.head.position.y=1.53;
@@ -1356,10 +1356,10 @@ const spawn=[[-.9,-4.2],[.9,-4.1],[-.9,1.0],[.9,1.0]];
 const local=actor('local',1,...spawn[0]);local.root.setEnabled(false);local.shade.setEnabled(false);
 const spots=[[-3.82,2],[.45,4.94]]
 for(let i=0;i<spots.length;i++){
- const a=actor(i===0?'npc0':'npc2',[2,0][i],...spots[i],i===1)
+ const a=actor(i===0?'npc0':'npc2',[2,0][i],...spots[i],i===1,i===0?0:undefined)
  a.pose=a.waiter?'stand':'sit';a.yaw=i===0?Math.PI/2:-Math.PI/2;npcs.push(a)
 }
-function pose(a,dt){if(a.links||a.netJoints){ragPose(a,dt);return}if(!playing)a.root.position.set(a.x,a.z<.2?.074:.136,a.z);a.body.position.y=a.pose==='sit'?-.31:.012*Math.abs(Math.sin(a.walk))*Math.min(1,Math.hypot(a.vx,a.vz));a.body.rotation.y=a.yaw-(a.root.rotationQuaternion?.toEulerAngles().y||0);let w=a.hard?0:Math.min(1,Math.hypot(a.vx,a.vz)/1.6);a.walk+=dt*(4+w*6);const s=Math.sin(a.walk)*w;a.body.rotation.z=s*.045+(a.hold?.06:0);a.body.rotation.x=w*.045;a.legs[0].rotation.x=a.pose==='sit'?-1.24:s*.62;a.legs[1].rotation.x=a.pose==='sit'?-1.24:-s*.62;a.shins.forEach((k,i)=>k.rotation.x=a.pose==='sit'?1.24:Math.max(0,s*(i?1:-1))*.55);a.arms[0].rotation.x=a.pose==='sit'?-.68:-s*.55;a.arms[1].rotation.x=a.hold?-1.08:a.pose==='sit'?-.68:s*.55;a.arms[0].rotation.z=0;a.arms[1].rotation.z=a.hold?-.13:0;ragPose(a,dt)}
+function pose(a,dt){if(a.streetMode){const speed=Math.hypot(a.vx||0,a.vz||0);a.walk=(a.walk||0)+dt*2*Math.PI*(.82+speed*.24);streetWalkPose(a,a.walk,speed);ragPose(a,dt);return}if(a.links||a.netJoints){ragPose(a,dt);return}if(!playing)a.root.position.set(a.x,a.z<.2?.074:.136,a.z);a.body.position.y=a.pose==='sit'?-.31:.012*Math.abs(Math.sin(a.walk))*Math.min(1,Math.hypot(a.vx,a.vz));a.body.rotation.y=a.yaw-(a.root.rotationQuaternion?.toEulerAngles().y||0);let w=a.hard?0:Math.min(1,Math.hypot(a.vx,a.vz)/1.6);a.walk+=dt*(4+w*6);const s=Math.sin(a.walk)*w;a.body.rotation.z=s*.045+(a.hold?.06:0);a.body.rotation.x=w*.045;a.legs[0].rotation.x=a.pose==='sit'?-1.24:s*.62;a.legs[1].rotation.x=a.pose==='sit'?-1.24:-s*.62;a.shins.forEach((k,i)=>k.rotation.x=a.pose==='sit'?1.24:Math.max(0,s*(i?1:-1))*.55);a.arms[0].rotation.x=a.pose==='sit'?-.68:-s*.55;a.arms[1].rotation.x=a.hold?-1.08:a.pose==='sit'?-.68:s*.55;a.arms[0].rotation.z=0;a.arms[1].rotation.z=a.hold?-.13:0;ragPose(a,dt)}
 function clamp(n,a,b){return Math.max(a,Math.min(b,n))}
 function dist(x,z,a){return Math.hypot(x-a.x,z-a.z)}
 const pieces=[...tables,...chairs],things=[...pieces,...props], Q=B.Quaternion, M=B.PhysicsMotionType
@@ -1519,7 +1519,7 @@ function resetRoom(){
   releaseBody(a);a.streetMode=null;a.streetSide=0;a.streetWait=0;a.streetLeaving=false;a.streetLeaveAt=190;a.streetExitSince=0;a.streetStandUntil=0;a.streetEntryGrace=0;a.streetArrival=false;a.freeUntil=0;a.busy=false;a.hard=false;a.seat=null;a.pose='stand';a.grip=null;a.pulledBy=null;a.hold=null;a.use=null;a.usePose=0;a.useStart=0;a.hit=0;a.lastShock=-1;a.jx=a.jz=a.stagger=a.noSit=a.inX=a.inZ=0;a.netJoints=null;for(const n of a.parts)n.rotationQuaternion=null;a.wishX=a.wishZ=0;a.goal=null;a.serviceReach=null;a.servicePath=null;a.sweepTarget=null;a.lastSweep=-1;a.furnitureTask=null;a.furnitureRetry=0;a.voiceMemory=null;a.splashMemory=null;a.customerOrdered=false;a.customerOrderTable=null;a.customerOrderUntil=0;a.waiterVisit=null;a.waiterChair=-1;a.waiterVisitSerial=0;a.waiterGreeted=false;a.callGesture=null
   a.root.rotationQuaternion=originQ()
  }
- held=null;accum=elapsed=seq=0;received=-1;ownerSim=false
+ held=null;accum=elapsed=seq=0;received=-1;ownerSim=false;streetClock=0;streetOffsets.fill(0);setCustomerAppearance(npcs[0],0)
  if(!ready)return
  for(const f of things){
   releaseBody(f);f.root.position.copyFrom(f.home);f.root.rotationQuaternion.copyFrom(f.homeRotation||Q.RotationYawPitchRoll(f.ang||0,0,0))
@@ -2694,7 +2694,7 @@ function stabilizeRest(f,actors,dt){
  }
 }
 function simulate(dt){
- elapsed+=dt
+ elapsed+=dt;streetClock+=dt
  clientStreetStep(dt);
  const actors=people();
  stepKitchenDoor(actors,dt);wakeSeatedFurniture(actors);
@@ -2794,6 +2794,7 @@ function restoreCafeWorld(state){
   a.customerOrdered=row.customerOrdered===true;
   a.customerOrderTable=Number.isInteger(row.customerOrderTable)&&tables.some(t=>t.i===row.customerOrderTable)?row.customerOrderTable:null;
   a.customerOrderUntil=elapsed+clamp(Number(row.customerOrderRemaining)||0,0,120);
+  if(!a.waiter)restoreStreetRoster(a,row.street);
   if(restoreStreetState(a,row))continue;
   if(!a.waiter){a.streetMode=null;a.streetLeaving=!!row.street?.leaving;a.streetArrival=!!row.street?.arriving;a.streetSide=[1,-1].includes(row.street?.side)?row.street.side:0;a.streetExitSince=elapsed;
    a.streetLeaveAt=elapsed+clamp(Number.isFinite(row.street?.next)?row.street.next:190,0,280);a.root.setEnabled(true)}
@@ -2940,7 +2941,7 @@ function listen(ch){
   }
   const street=npcs.find(n=>!n.waiter);
   if(street&&p.clientStreet){
-   const s=p.clientStreet,mode=['outbound','away','inbound'].includes(s.mode)?s.mode:null;
+   const s=p.clientStreet, reappearing=street.streetMode==='away'&&s.mode==='inbound';restoreStreetRoster(street,s);if(reappearing&&street.goal){street.root.position.copyFrom(street.goal.p);street.root.rotationQuaternion.copyFrom(street.goal.q);street.x=street.goal.p.x;street.z=street.goal.p.z}const mode=['outbound','away','inbound'].includes(s.mode)?s.mode:null;
    street.streetMode=mode;street.streetSide=[1,-1].includes(s.side)?s.side:0;street.streetWait=elapsed+clamp(Number(s.wait)||0,0,45);
    street.streetLeaveAt=elapsed+clamp(Number(s.next)||0,0,280);street.streetLeaving=!mode&&!!s.leaving;street.streetArrival=!mode&&!!s.arriving;
    street.root.setEnabled(mode!=='away');if(mode){street.seat=null;street.netJoints=null;street.pose='stand'}
@@ -3620,15 +3621,41 @@ function customerNeedsOrder(a){
  return mask
 }
 const STREET_EXIT_X=4.61,STREET_EXIT_Z=-5.02,STREET_FAR_X=21.0;
+const STREET_ROSTER=5;
+let streetClock=0;
+const streetOffsets=Array(STREET_ROSTER).fill(0);
+function setCustomerAppearance(a,i){
+ if(!a||!Number.isInteger(i)||i<0||i>=STREET_ROSTER)return;
+ streetWalkers[i]?.root.setEnabled(false);
+ if(a.appearance===i)return;
+ a.appearance=i;a.style=[2,1,3,4,6][i];
+ if(humanModels?.ready)humanModels.restyle(a);
+ else {
+  // Network/texture failures use the same procedural actor fallback as
+  // players. Re-dress only while the visitor is offscreen or being restored.
+  releaseBody(a);
+  const old=a.body,replacement=actor('street fallback',a.style,a.x,a.z,false,i);
+  replacement.body.parent=a.root;
+  for(const key of ['body','head','arms','fore','legs','shins','parts'])a[key]=replacement[key];
+  old.dispose();replacement.root.dispose();
+ }
+}
+function restoreStreetRoster(a,s){
+ if(!s)return;
+ if(Number.isInteger(s.person)&&s.person>=0&&s.person<STREET_ROSTER)setCustomerAppearance(a,s.person);
+ if(Number.isFinite(s.clock)&&s.clock>=0&&s.clock<1e9)streetClock=s.clock;
+ if(Array.isArray(s.offsets)&&s.offsets.length===STREET_ROSTER&&s.offsets.every(n=>Number.isFinite(n)&&Math.abs(n)<1e9))s.offsets.forEach((n,i)=>streetOffsets[i]=n);
+}
+
 function customerStreetState(a){
  return {mode:a.streetMode||null,side:a.streetSide||0,wait:Math.max(0,Math.min(45,(a.streetWait||0)-elapsed)),
-  next:Math.max(0,Math.min(280,(a.streetLeaveAt||190)-elapsed)),leaving:!!a.streetLeaving,arriving:!!a.streetArrival}
+  next:Math.max(0,Math.min(280,(a.streetLeaveAt||190)-elapsed)),leaving:!!a.streetLeaving,arriving:!!a.streetArrival,person:a.appearance??0,clock:+streetClock.toFixed(2),offsets:streetOffsets.map(n=>+n.toFixed(2))}
 }
 function restoreStreetState(a,row){
  if(a.waiter)return false;
  const s=row.street;
  if(!s||!['outbound','away','inbound'].includes(s.mode)||![1,-1].includes(s.side)||![row.x,row.z,row.yaw].every(Number.isFinite)||
-  row.x*s.side<STREET_EXIT_X-.45||Math.abs(row.x)>STREET_FAR_X+.25||Math.abs(row.z-STREET_EXIT_Z)>.65)return false;
+  row.x*s.side<STREET_EXIT_X-.45||Math.abs(row.x)>STREET_FAR_X+.25||row.z< -6.9||row.z>STREET_EXIT_Z+.65)return false;
  releaseBody(a);a.streetMode=s.mode;a.streetSide=s.side;a.streetWait=elapsed+clamp(Number(s.wait)||0,0,45);
  a.streetLeaveAt=elapsed+clamp(Number(s.next)||0,0,280);a.streetLeaving=false;
  a.x=row.x;a.z=row.z;a.yaw=row.yaw;a.root.position.set(a.x,.071,a.z);a.root.rotationQuaternion=Q.RotationYawPitchRoll(a.yaw,0,0);
@@ -3643,22 +3670,37 @@ function beginStreetDeparture(a,side){
 }
 function clientStreetStep(dt){
  const a=npcs.find(n=>!n.waiter);if(!a?.streetMode)return;
- const side=a.streetSide;
  if(a.streetMode==='away'){
   if(elapsed<a.streetWait)return;
-  a.streetMode='inbound';a.root.setEnabled(true);a.x=side*STREET_FAR_X;a.z=STREET_EXIT_Z;a.root.position.set(a.x,.071,a.z)
+  // Wait for the next real pedestrian to be approaching on the café-side
+  // pavement. Its exact model and position transfer to the single physical
+  // visitor slot; the background copy is suppressed for the whole visit.
+  const next=((a.appearance??0)+1)%STREET_ROSTER,p=streetRoute(streetPatterns[next],streetClock+streetOffsets[next]);
+  if(!p||p.z< -7||p.x*p.dir> -7.2)return;
+  const old=a.appearance??0;
+  // The departing person rejoins street traffic from its far end after a
+  // pause, not by reappearing halfway along a visible pavement.
+  const oldPattern=streetPatterns[old];
+  streetOffsets[old]=-streetClock-oldPattern.phase+42/oldPattern.speed+.1;
+  a.streetSide=-p.dir;a.streetMode='inbound';setCustomerAppearance(a,next);a.voiceMemory=null;a.splashMemory=null;servedAt.delete(a.id);waitingSince.delete(a.id);
+  a.x=p.x;a.z=p.z;a.yaw=p.yaw;a.walk=p.phase*2*Math.PI*(.82+p.speed*.24);a.root.position.set(a.x,.071,a.z);
+  a.root.rotationQuaternion=Q.RotationYawPitchRoll(a.yaw,0,0);a.root.setEnabled(true);a.goal=null;
  }
- const outbound=a.streetMode==='outbound',goal=side*(outbound?STREET_FAR_X:STREET_EXIT_X),dx=goal-a.x,dz=STREET_EXIT_Z-a.z;
+ const direction=a.streetSide,outbound=a.streetMode==='outbound',goal=direction*(outbound?STREET_FAR_X:STREET_EXIT_X),
+  // Turn in from the outer walkway at the end of the terrace. Stay outside
+  // player physics until crossing the genuine boundary.
+  goalZ=outbound?STREET_EXIT_Z:Math.abs(a.x)>6.5?a.z:STREET_EXIT_Z,
+  dx=goal-a.x,dz=goalZ-a.z;
  // The regular customer's walk is continuous through the boundary. The
  // exterior leg uses this same character, without another physics body.
- const d=Math.hypot(dx,dz),v=.98;
+ const d=Math.hypot(dx,dz),v=outbound?.98:streetPatterns[a.appearance??0].speed;
  if(d<.055){
-  if(outbound){a.streetMode='away';a.streetWait=elapsed+24+(Math.abs(side*13+Math.round(elapsed))%12);a.vx=a.vz=0;a.root.setEnabled(false)}
+  if(outbound){a.streetMode='away';a.streetWait=elapsed+24+(Math.abs(direction*13+Math.round(elapsed))%12);a.vx=a.vz=0;a.root.setEnabled(false)}
   else {
    // Do not materialize inside someone standing at the entrance.
    if(people().some(o=>o!==a&&Math.hypot(o.x-goal,o.z-STREET_EXIT_Z)<.70)){a.vx=a.vz=0;return}
    a.streetMode=null;a.streetLeaving=false;a.streetExitSince=0;a.streetEntryGrace=elapsed+1.15;a.streetArrival=true;
-   a.x=goal;a.z=STREET_EXIT_Z;a.root.position.set(a.x,.071,a.z);a.yaw=-side*Math.PI/2;a.root.setEnabled(true);
+   a.x=goal;a.z=STREET_EXIT_Z;a.root.position.set(a.x,.071,a.z);a.yaw=-direction*Math.PI/2;a.root.setEnabled(true);
    a.customerOrdered=false;a.customerOrderTable=null;a.customerOrderUntil=0;a.streetLeaveAt=elapsed+185+(Math.round(elapsed)%45);
    a.mind=null;a.seat=null;a.pose='stand';a.goal=null;a.vx=a.vz=a.wishX=a.wishZ=0;a.netJoints=null
   }
@@ -3929,6 +3971,7 @@ function tickWorld(dt,now){
   accum=Math.min(accum+dt,3*timestep)
   while(accum>=timestep){simulate(timestep);accum-=timestep}
  }else{
+  streetClock+=dt;
   const k=1-Math.exp(-dt*17);setDoorPose(kitchenDoor.angle+(kitchenDoor.target-kitchenDoor.angle)*k);
   for(const f of things){smooth(f,k);if(f.i<15)locate(f)}
   for(const a of allPeople()){smooth(a,k);const hip=a.root.position.add(V(0,.88,0).applyRotationQuaternion(a.root.rotationQuaternion));a.x=hip.x;a.z=hip.z}
@@ -4144,94 +4187,58 @@ window.addEventListener('keydown',e=>{
 })
 window.addEventListener('keyup',e=>delete keys[e.code])
 window.addEventListener('blur',cancelInput)
-// Street traffic remains beyond the accessible physics boundary. To keep
-// mobile heat low, each walker is one skinned, vertex-coloured mesh, shared
-// animations, a single contact shadow, and no physics body or subscription.
-const streetWalkers=[];
-function makeStreetWalker(i,palette){
- const root=new B.TransformNode('street pedestrian '+i,scene),body=new B.TransformNode('street torso',scene);body.parent=root;
- const head=new B.TransformNode('street neck',scene);head.parent=body;head.position.set(0,1.53,0);
- const arms=[],fore=[],legs=[],shins=[];
- for(const side of [-1,1]){
-  let arm=new B.TransformNode('street shoulder',scene);arm.parent=body;arm.position.set(side*.218,1.38,0);arms.push(arm);
-  let f=new B.TransformNode('street elbow',scene);f.parent=arm;f.position.y=-.34;fore.push(f);
-  let leg=new B.TransformNode('street hip',scene);leg.parent=body;leg.position.set(side*.104,.87,0);legs.push(leg);
-  let shin=new B.TransformNode('street knee',scene);shin.parent=leg;shin.position.y=-.37;shins.push(shin)
- }
- const skeleton=new B.Skeleton('pavement rig '+i,'pavement'+i,scene),base=new B.Bone('body',skeleton,null,B.Matrix.Identity(),null,null,0);
- const nodes=[head,...arms,...fore,...legs,...shins],parents=[0,0,0,2,3,0,0,6,7],bones=[base],origins=[V()];
- for(let j=0;j<nodes.length;j++){
-  const n=nodes[j],parent=parents[j];const bone=new B.Bone(n.name+j,skeleton,bones[parent],B.Matrix.Translation(n.position.x,n.position.y,n.position.z),null,null,j+1);
-  bones.push(bone);bone.linkTransformNode(n);origins.push(origins[parent].add(n.position))
- }
- const pos=[],uv=[],idx=[],cols=[],bi=[],bw=[];
- function loft(bone,rings,n,tint,offset=V()){
-  const start=pos.length/3,o=origins[bone].add(offset),c=color(tint);
-  for(let j=0;j<rings.length;j++){
-   const [y,rx,rz,cz=0,cx=0]=rings[j];
-   for(let k=0;k<n;k++){let t=k*2*Math.PI/n,shade=.88+.12*Math.sin(t+.7)+.025*j;pos.push(o.x+cx+rx*Math.cos(t),o.y+y,o.z+cz+rz*Math.sin(t));uv.push(k/n,j/(rings.length-1));cols.push(Math.min(1,c.r*shade),Math.min(1,c.g*shade),Math.min(1,c.b*shade),1);bi.push(bone,0,0,0);bw.push(1,0,0,0)}
-  }
-  for(let j=0;j<rings.length-1;j++)for(let k=0;k<n;k++){let a=start+j*n+k,b=start+j*n+(k+1)%n,c=a+n,d=b+n;idx.push(a,b,c,b,d,c)}
-  for(const [r,rev] of [[0,true],[rings.length-1,false]])for(let k=1;k<n-1;k++){const a=start+r*n;idx.push(...(rev?[a,a+k+1,a+k]:[a,a+k,a+k+1]))}
- }
- const {coat,pants,skin,hair,scarf,bag,hat,skirt}=palette;
- // Adult proportions and distinct coat hems, fitted shoulders, small heads.
- loft(0,[[skirt?.58:.81,.164,.113],[.88,.166,.118],[1.07,.151,.116],[1.28,.188,.139],[1.405,.204,.113],[1.47,.11,.077]],10,coat);
- if(skirt)loft(0,[[.46,.206,.134],[.57,.198,.13],[.82,.154,.11],[.89,.144,.10]],10,pants);
- loft(0,[[1.44,.064,.056],[1.56,.060,.054]],8,skin);
- loft(0,[[1.42,.096,.081],[1.47,.1,.091],[1.5,.072,.065]],8,scarf||coat);
- loft(1,[[.008,.053,.057],[.06,.081,.078],[.13,.107,.101],[.198,.112,.105],[.258,.093,.093],[.294,.05,.062]],12,skin);
- loft(1,[[.155,.116,.105,-.016],[.225,.12,.112,-.012],[.282,.101,.09,-.009],[.309,.06,.053]],10,hair);
- if(hat)loft(1,[[.249,.118,.111],[.268,.144,.126],[.303,.126,.111],[.324,.09,.085]],10,hat);
- loft(1,[[.117,.018,.017,.115],[.158,.021,.02,.135],[.181,.01,.012,.116]],6,skin);
- for(let j=0;j<2;j++){
-  loft(2+j,[[-.35,.057,.059],[-.24,.064,.065],[-.055,.076,.077],[.036,.044,.045]],8,coat);
-  loft(4+j,[[-.183,.045,.044],[-.09,.053,.054],[.025,.058,.059]],8,coat);
-  loft(4+j,[[-.272,.034,.019],[-.238,.043,.025],[-.182,.031,.032]],8,skin);
-  loft(6+j,[[-.37,.076,.075],[-.24,.082,.085],[-.08,.091,.099],[.025,.093,.1]],8,pants);
-  loft(8+j,[[-.392,.061,.067],[-.32,.073,.076],[-.09,.083,.089],[.022,.073,.076]],8,pants);
-  loft(8+j,[[-.482,.075,.134,.044],[-.43,.077,.13,.044],[-.37,.062,.081,.01]],8,'#343233')
- }
- if(bag){
-  loft(0,[[.64,.035,.089,0,.24],[.70,.065,.123,0,.245],[.94,.069,.119,0,.245],[.98,.04,.093,0,.24]],8,bag);
-  loft(0,[[.94,.014,.027,.094,.238],[1.21,.012,.019,.109,.196],[1.42,.016,.024,.069,.168]],6,bag)
- }
- const mesh=new B.Mesh('tailored street walker',scene),norm=[];B.VertexData.ComputeNormals(pos,idx,norm);
- const data=new B.VertexData();Object.assign(data,{positions:pos,normals:norm,uvs:uv,indices:idx,colors:cols,matricesIndices:bi,matricesWeights:bw});data.applyToMesh(mesh);
- mesh.parent=body;mesh.skeleton=skeleton;mesh.numBoneInfluencers=1;mesh.computeBonesUsingShaders=true;mesh.material=mats.vertex;mesh.isPickable=false;
- skeleton.computeAbsoluteMatrices(true);root.scaling.setAll(palette.height);const shade=shadow(0,0,.65,.49);
- const walker={root,body,head,arms,fore,legs,shins,mesh,shade,palette};streetWalkers.push(walker);root.setEnabled(false);shade.setEnabled(false);return walker
-}
+// Street actors use the exact same anatomical asset pipeline, shared
+// geometries/materials and joints as café actors. Only the visiting identity
+// acquires a ragdoll. Five people, at most four background walkers at a time.
 const streetPatterns=[
- {coat:'#33445a',pants:'#686968',skin:'#c1a183',hair:'#302724',scarf:'#dad5c9',bag:'#e0ceaa',height:1.0,lane:-6.13,dir:1,speed:1.01,phase:17.5,pause:7},
- {coat:'#9a775c',pants:'#45413e',skin:'#bf9b79',hair:'#625a51',hat:'#534a40',height:.97,lane:-6.58,dir:-1,speed:.83,phase:18,pause:12},
- {coat:'#745452',pants:'#433f41',skin:'#c7aa91',hair:'#42362c',scarf:'#b2a28f',skirt:true,bag:'#7d594a',height:.94,lane:-12.42,dir:1,speed:.88,phase:19,pause:10},
- {coat:'#58604c',pants:'#4f4e4b',skin:'#a98162',hair:'#292825',height:1.02,lane:-11.90,dir:-1,speed:1.12,phase:12,pause:9}
+ {lane:-6.18,far:-12.42,dir:1,speed:1.01,phase:17.5,pause:7},
+ {lane:-6.58,far:-11.90,dir:1,speed:.94,phase:18,pause:8},
+ {lane:-6.13,far:-12.42,dir:1,speed:1.08,phase:21,pause:10},
+ {lane:-6.54,far:-11.90,dir:-1,speed:.89,phase:12,pause:9},
+ {lane:-6.18,far:-12.42,dir:1,speed:1.12,phase:5,pause:11}
 ];
-for(let i=0;i<streetPatterns.length;i++)makeStreetWalker(i,streetPatterns[i]);
+const streetWalkers=[];
+function initializeStreetWalkers(){
+ for(const [i,p] of streetPatterns.entries()){
+  const a=actor('street'+i,[2,1,3,4,6][i],0,p.lane,false,i);a.palette=p;
+  a.root.setEnabled(false);streetWalkers.push(a)
+ }
+}
 function streetRoute(p,time){
- const span=42,walkDuration=span/p.speed,phase=(Math.max(0,time)+p.phase)%(walkDuration+p.pause);
+ const span=42,walkDuration=span/p.speed,period=walkDuration+p.pause,
+  t=time+p.phase,cycle=Math.floor(t/period),phase=((t%period)+period)%period;
  if(phase>walkDuration)return null;
- const x=p.dir*(-21+phase*p.speed),z=p.lane+.028*Math.sin(phase*.85);
- return {x,z,yaw:p.dir*Math.PI/2,phase,speed:p.speed}
+ // Walk around the block, alternating the two pavements. The visitor
+ // is selected only on the near side, while moving toward the café.
+ const dir=p.dir*(Math.abs(cycle)%2?-1:1),lane=Math.abs(cycle)%2?(dir>0?-12.42:-11.90):(dir>0?-6.13:-6.58);
+ const x=dir*(-21+phase*p.speed),z=lane+.028*Math.sin(phase*.85);
+ return {x,z,yaw:dir*Math.PI/2,dir,phase,speed:p.speed}
+}
+function streetWalkPose(w,gait,speed){
+ const s=Math.sin(gait),c=Math.cos(gait),amp=Math.max(0,speed)*.49;
+ w.body.rotation.set(.022*speed,0,.017*c*speed);w.head.rotationQuaternion=null;w.head.rotation.set(0,.12*Math.sin(gait*.09),0);
+ for(let j=0;j<2;j++){
+  const sign=j?1:-1,stride=s*sign;
+  for(const part of [w.legs[j],w.shins[j],w.arms[j],w.fore[j]])part.rotationQuaternion=null;
+  w.legs[j].rotation.set(stride*amp,0,0);w.shins[j].rotation.set(Math.max(0,-stride)*.62*speed,0,0);
+  w.arms[j].rotation.set(-stride*amp*.76,0,sign*.08);w.fore[j].rotation.set(-.18-Math.max(0,stride)*.25,0,0)
+ }
+ const sole=j=>{const l=w.legs[j].rotation.x,k=l+w.shins[j].rotation.x;return .88-.37*Math.cos(l)-.482*Math.cos(k)-.044*Math.sin(k)};
+ w.body.position.y=.004-Math.min(sole(0),sole(1));
 }
 function tickStreetWalkers(time){
- const eye=camera.position;
- for(const w of streetWalkers){
-  const p=streetRoute(w.palette,time),visible=!!p&&Math.hypot(p.x-eye.x,p.z-eye.z)<(mobileLight?14.5:22);
-  w.root.setEnabled(visible);w.shade.setEnabled(visible);if(!visible)continue;
-  w.root.position.set(p.x,.071,p.z);w.root.rotation.y=p.yaw;w.shade.position.set(p.x,.077,p.z);
-  const gait=p.phase*2*Math.PI*(.82+p.speed*.24),s=Math.sin(gait),c=Math.cos(gait),amp=p.speed*.49;
-  w.body.rotation.z=.017*c;w.body.rotation.x=.022;
-  w.head.rotation.y=.12*Math.sin(p.phase*.48);
-  for(let j=0;j<2;j++){const sign=j?1:-1,stride=s*sign;w.legs[j].rotation.x=stride*amp;w.shins[j].rotation.x=Math.max(0,-stride)*.62;
-   w.arms[j].rotation.x=-stride*amp*.76;w.arms[j].rotation.z=sign*.08;w.fore[j].rotation.x=-.18-Math.max(0,stride)*.25}
-  // Plant the lowest sole on the pavement instead of bobbing both feet in the air.
-  const sole=j=>{const a=w.legs[j].rotation.x,b=a+w.shins[j].rotation.x;return .87-.37*Math.cos(a)-.482*Math.cos(b)-.044*Math.sin(b)};
-  w.body.position.y=.004-Math.min(sole(0),sole(1));
+ const eye=camera.position,visitor=npcs[0].appearance??0;
+ for(const [i,w] of streetWalkers.entries()){
+  const p=i===visitor?null:streetRoute(w.palette,time+streetOffsets[i]);
+  const visible=!!p&&Math.hypot(p.x-eye.x,p.z-eye.z)<(mobileLight?14.5:22);
+  w.root.setEnabled(visible);if(!visible)continue;
+  w.x=p.x;w.z=p.z;w.yaw=p.yaw;w.root.position.set(p.x,.071,p.z);
+  w.root.rotationQuaternion=Q.RotationYawPitchRoll(p.yaw,0,0);
+  w.shade.position.set(p.x,.077,p.z);
+  streetWalkPose(w,p.phase*2*Math.PI*(.82+p.speed*.24),p.speed)
  }
 }
-function hideStreetWalkers(){for(const w of streetWalkers){w.root.setEnabled(false);w.shade.setEnabled(false)}}
+function hideStreetWalkers(){for(const w of streetWalkers)w.root.setEnabled(false)}
 // Three low-poly birds on the terrace. Their few compact movement/feeding
 // fields ride on the same existing host frame, with no extra writes.
 const pigeons=[];
@@ -4466,7 +4473,7 @@ contextualActions()
 }
 
 tickPigeons(dt);
-orbit(lastView?Math.min(.14,(now-lastView)/1000):dt);lastView=now;tickStreetWalkers(start?Math.max(0,(Date.now()-start)/1000):elapsed)
+orbit(lastView?Math.min(.14,(now-lastView)/1000):dt);lastView=now;tickStreetWalkers(streetClock)
 cafeAudio?.update(now,local,people(),things,angle)
 
 }
@@ -4522,6 +4529,6 @@ window.addEventListener('pointerdown',()=>{if(playing)cafeAudio?.unlock()});
 const buttons=[$('enter')]
 buttons.forEach(b=>b.disabled=true);$('status').textContent='Opening the café…'
 window.LC_READY=Promise.resolve().then(()=>window.HavokPhysics({locateFile:()=> 'https://cdn.jsdelivr.net/npm/@babylonjs/havok@1.3.10/lib/umd/HavokPhysics.wasm'})).then(async module=>{
- window.LC_ART=await artReady;window.LC_HUMANS=await humanReady;if(humanModels?.ready)for(const a of [local,...npcs])humanModels.apply(a);makeWorld(module);menuDirty=true;buttons.forEach(b=>b.disabled=false);$('status').textContent=''
+ window.LC_ART=await artReady;window.LC_HUMANS=await humanReady;if(humanModels?.ready)for(const a of [local,...npcs])humanModels.apply(a);initializeStreetWalkers();makeWorld(module);menuDirty=true;buttons.forEach(b=>b.disabled=false);$('status').textContent=''
 }).catch(e=>{$('status').textContent='Physics failed to load. Reload to retry.';console.error(e);throw e})
 window.LC_DEBUG={scene,engine,edgeAA,get performance(){return {...perfStats,mobile:mobileLight,scale:quality,pixelBudget,role:ownerSim?"host":"guest"}},props,tables,chairs,npcs,local,remote,cafeAudio,get state(){return {playing,online,room,players,start,held:held?.id}}};
