@@ -1,4 +1,4 @@
-# We Are Still Alive — v0.20
+# We Are Still Alive — v0.21
 A mobile-first, low-poly Parisian café physical simulation. No names or player badges appear in the 3D scene. Built with Babylon.js and Supabase Realtime; hosted on GitHub Pages.
 
 ## Play
@@ -40,7 +40,7 @@ Havok runs at 60 fixed steps per simulated second, limited to three substeps per
 
 Each player and NPC has ten dynamic bodies joined by nine limited joints throughout play. The chair stays independent. Seated NPCs use real chair contact. Joint motors follow walking and sitting targets and yield to collisions. A hard impact releases the motors, then the controller helps the torso rise and waits for a supported upright stance before restoring control. Obstacles can prevent recovery. The host streams joint rotations throughout play. The active bodies increase CPU use on the room host. The hand controller drives the physical arm joints toward their grip targets; loose objects retain Havok physics.
 
-One room host runs the simulation. Other players send movement and actions and interpolate replicated poses. Dynamic objects use quantized changes and periodic full updates. A host change can lose momentum. Closing or suspending the host tab can interrupt play. Rooms use public Supabase Realtime channels and rely on cooperative clients. v0.20 uses a distinct Realtime channel because the actual broom and sweep pose add a synchronized item and state. Older incompatible builds use separate channels. The first visitor begins the continuous café session; late visitors receive the current snapshot without resetting the world. The host is elected through presence.
+One room host runs the simulation. Other players send movement and actions and interpolate replicated poses. Dynamic objects use quantized changes and periodic full updates. A host change can lose momentum. Closing or suspending the host tab can interrupt play. Rooms use public Supabase Realtime channels and rely on cooperative clients. v0.21 uses a distinct Realtime channel so all visitors share the same host-driven vocal events and audio behaviour. Older incompatible builds use separate channels. The first visitor begins the continuous café session; late visitors receive the current snapshot without resetting the world. The host is elected through presence.
 
 ## Sound
 Ambient city and café loops are removed; no continuous background audio is fetched or played.
@@ -48,7 +48,7 @@ Actual footstep, chair scrape, ceramic contact, pottery break and thud recording
 play in response to movement and impacts with distance attenuation and stereo
 placement. The browser loads and unlocks sound on the Enter the café gesture;
 it stops sounds when leaving or hiding the tab. All recordings are bundled
-locally (approximately 26 KB), without synthesized effects or music.
+locally (approximately 150 KB), without synthesized effects or music.
 See [audio recording credits and licenses](audio/CREDITS.md).
 
 ## Verification
@@ -84,3 +84,8 @@ Run `npm run test:service-match` for an isolated live host/guest coffee order.
 ### v0.20 persistent tools, calmer tidying and mobile optimization
 The broom now exists from the start as a single pickable physical object stored near the rear wall. The waiter must fetch it, hold the actual handle, carry it to the dirt, sweep with its unchanged-size head near the floor, then physically put it down. Players can pick it up, use the Sweep action, and put it down; the waiter respects player possession. Interruptions release the same real object rather than hiding it. Furniture recovery uses continuous bounded corrective forces, two-hand reach and stepping back to let furniture settle; attempts with little progress stop and are retried later. Unoccupied tables begin without coffee or croissants; the previous table items supply the bar instead of creating additional stock bodies. A small online indicator counts connected human players. The rock pigeons have more recognizable plumage and anatomy with 2,164 triangles each, about 46% fewer.
 Mobile's adaptive framebuffer budget is 200,000 pixels (floor 120,000 under load), retaining FXAA and the 30 FPS cap. Service route search uses a cached fixed grid and reusable typed arrays; the same routes are calculated far faster. Decorative geometry and visibility batching are optimized; GPU resize only occurs on genuine dimensions or quality changes. The tests report software/browser emulation, not physical-phone temperature.
+
+### v0.21 event-driven sound
+Human characters react with recorded nonverbal screams, gasps, grunts, irritation and occasional laughter. The host tests the actual falling coffee against head/torso/limb positions and the intervening tabletop or floor; a real splash on the head/body triggers a startled scream, never a phantom scream just from spilling near someone. The same reaction is sent to other clients once in the existing host snapshot, spatially attenuated at the actor’s position. Falling, forceful collisions, being grabbed, broken objects and frustrating maintenance can trigger short reactions; nearby witnesses sometimes react after a beat. Per-character cooldowns, two simultaneous voices and the existing seven total audio-node limit avoid constant cries. No ambient loop, spoken dialogue, music or synthetic effect is introduced. Distinct recorded wooden knocks, short scrapes, sustained dragging, furniture topples and ceramic/metal impacts are classified from actual object motion, orientation and velocity, with short/long movement variation instead of replaying the same clip. Two quiet recorded liquid splashes are selected upon actual contact, with a shared cooldown for many droplets. All recordings load locally in a bounded four-file decode queue and are licensed as credited in audio/CREDITS.md.
+
+Run `npm run test:voices-match` for the live two-client splash and deduplication check.

@@ -413,7 +413,7 @@ function coffeePolygon(n,h){
  points.sort((a,b)=>Math.atan2(B.Vector3.Dot(a.subtract(center),v),B.Vector3.Dot(a.subtract(center),u))-Math.atan2(B.Vector3.Dot(b.subtract(center),v),B.Vector3.Dot(b.subtract(center),u)));
  return [center,...points]
 }
-const coffeeEffects=[];
+const coffeeEffects=[];let wetSoundAt=-1000,wetTake=0;
 let coffeeMaterial,coffeeStainMaterial;
 function coffeeInit(f){
  if(!coffeeMaterial){
@@ -438,11 +438,11 @@ function coffeeDrip(f,amount){
  const l=f.liquid;if(!l||amount<=0)return;
  l.budget+=amount;
  if(l.budget<.035||coffeeEffects.length>=36)return;
- const size=Math.min(.024,.010+Math.sqrt(l.budget)*.022);l.budget=0;
+ const volume=l.budget,size=Math.min(.024,.010+Math.sqrt(volume)*.022);l.budget=0;
  const rim=coffeeRim(coffeeNormal(f)).point.applyRotationQuaternion(f.root.rotationQuaternion||B.Quaternion.Identity()).addInPlace(f.root.position);
  const droplet=sph('falling coffee',rim.x,rim.y,rim.z,size,size*1.65,size,coffeeMaterial,null,null,false);
  const v=(f.rb?f.rb.getLinearVelocity():f.holdVelocity||V()).scale(.42);v.y-=.20;
- coffeeEffects.push({mesh:droplet,v,size,life:9,puddle:false})
+ coffeeEffects.push({mesh:droplet,v,size,volume,life:9,puddle:false,personHit:false})
 }
 // Sweep the falling droplet against the actual top surfaces, not an
 // approximate world-height column. Furniture uses its current orientation.
@@ -481,6 +481,44 @@ function coffeeContact(from,to,skip){
  }
  return hit
 }
+// Segment/sphere intersection against the actual articulated body, not a
+// whole character's vertical column. Used only for falling droplets on the
+// authority; furniture/floor contact still has precedence if reached first.
+function sphereHitTime(from,to,center,r){
+ const dx=to.x-from.x,dy=to.y-from.y,dz=to.z-from.z,x=from.x-center.x,y=from.y-center.y,z=from.z-center.z;
+ const c=x*x+y*y+z*z-r*r;if(c<=0)return 0;
+ const aa=dx*dx+dy*dy+dz*dz,b=x*dx+y*dy+z*dz,disc=b*b-aa*c;
+ if(aa<1e-10||disc<0||b>=0)return Infinity;
+ const t=(-b-Math.sqrt(disc))/aa;return t>=0&&t<=1?t:Infinity
+}
+function coffeePersonContact(from,to,size=.012,actors=people()){
+ let hit=null;
+ for(const a of actors){
+  if(!a.root.isEnabled()||!a.root.rotationQuaternion)continue;
+  const span=a.hard?1.3:.60;
+  if(a.x<Math.min(from.x,to.x)-span||a.x>Math.max(from.x,to.x)+span||a.z<Math.min(from.z,to.z)-span||a.z>Math.max(from.z,to.z)+span)continue;
+  const sphere=(node,x,y,z,r,zone)=>{
+   if(!node?.rotationQuaternion)return;
+   const center=node.position.add(V(x,y,z).applyRotationQuaternion(node.rotationQuaternion));
+   const u=sphereHitTime(from,to,center,r+size);
+   if(Number.isFinite(u)&&(!hit||u<hit.u))hit={actor:a,zone,u,point:B.Vector3.Lerp(from,to,u)}
+  };
+  // Capsule-like torso sampled at the same heights as the Havok shape.
+  for(const y of [.92,1.12,1.31])sphere(a.root,0,y,0,.20,'torso');
+  if(a.links?.[0])sphere(a.links[0].n,0,.16,0,.145,'head');
+  else sphere(a.root,0,1.63,0,.15,'head');
+  // Actual bent limb positions (sitting, falling and walking) where available.
+  for(const i of [1,2,5,6])if(a.links?.[i])sphere(a.links[i].n,0,-.14,0,.079,'limb');
+  for(const i of [3,4,7,8])if(a.links?.[i])sphere(a.links[i].n,0,-.20,0,.085,'limb')
+ }
+ return hit
+}
+function wetContactSound(drop,p){
+ if(drop.wetSound||!(drop.volume>=.035))return;
+ drop.wetSound=true;
+ const now=performance.now();if(now-wetSoundAt<440)return;
+ wetSoundAt=now;cafeAudio?.effect('splash'+(1+wetTake++%2),p.x,p.z,Math.min(.24,.11+drop.volume*.31))
+}
 function coffeeEffectsTick(dt){
  for(let i=coffeeEffects.length-1;i>=0;i--){
   const d=coffeeEffects[i],p=d.mesh.position;d.life-=dt;
@@ -507,7 +545,22 @@ function coffeeEffectsTick(dt){
   }
   d.v.y-=9.81*dt;
   const next=p.add(d.v.scale(dt)),hit=coffeeContact(p,next,d.skip);
+  if(ownerSim&&!d.personHit){
+   const body=coffeePersonContact(p,next,d.size);
+   if(body&&(!hit||body.u<hit.u)){
+    d.personHit=true;wetContactSound(d,body.point);
+    if(body.zone==='head'||body.zone==='torso'){
+     if(reactVoice(body.actor,'scream',.78))queueWitness(body.actor,'spill',body.point.x,body.point.z)
+    }else reactVoice(body.actor,body.actor.waiter?'irritation':'gasp',.48);
+    // The drop runs off the contact point rather than floating or counting
+    // as another hit repeatedly. Quantity remains governed by the cup.
+    const away=V(body.point.x-body.actor.x,0,body.point.z-body.actor.z);
+    if(away.lengthSquared()>.001)away.normalize().scaleInPlace(.34);
+    d.v.x+=away.x;d.v.z+=away.z;p.copyFrom(body.point.add(away.scale(.03)));continue
+   }
+  }
   if(hit){
+   wetContactSound(d,hit.point);
    let diameter=d.size*5,local=null;
    if(hit.support){
     const t=hit.support,q=t.root.rotationQuaternion||Q.Identity();
@@ -988,6 +1041,44 @@ const people=()=>[local,...npcs,...remote.values()]
 const authority=()=>!host||host===id
 const here=(x,z)=>V(x,z<.2?.071:.131,z)
 let hk,world,ready=false,ownerSim=false,accum=0,seq=0,received=-1,elapsed=0
+const voiceKinds=new Set(['scream','gasp','grunt','irritation','laugh']);
+const voiceQueue=[],voicePending=[];let voiceSerial=0,lastRoomVoice=-10;
+function playVoice(event){
+ if(!Array.isArray(event)||event.length!==7)return false;
+ const [actorID,kind,variant,x,z,strength,rate]=event;
+ if(typeof actorID!=='string'||!voiceKinds.has(kind)||![1,2].includes(variant)||![x,z,strength,rate].every(Number.isFinite)||Math.abs(x)>6||z< -6||z>8||strength<0||strength>1||rate<.88||rate>1.12)return false;
+ cafeAudio?.effect('voice_'+kind+variant,x,z,strength,rate);return true
+}
+function reactVoice(a,kind,strength=.40){
+ if(!ownerSim||!a||!voiceKinds.has(kind)||!a.root.isEnabled())return false;
+ const mem=a.voiceMemory??={normal:-10,scream:-10,count:0};
+ if(kind==='scream'){if(elapsed-mem.scream<4.2)return false;mem.scream=elapsed}
+ else if(elapsed-mem.normal<(kind==='laugh'?7.0:2.35)||elapsed-mem.scream<1.35||elapsed-lastRoomVoice<.20)return false;
+ mem.normal=elapsed;lastRoomVoice=elapsed;
+ // Stable voice character plus alternating distinct performed takes.
+ const variant=1+((mem.count+++(a.style||0))&1),rate=+(0.96+((a.style||0)%5)*.018).toFixed(3);
+ const event=[a.id,kind,variant,+a.x.toFixed(2),+a.z.toFixed(2),+clamp(strength,.1,1).toFixed(2),rate];
+ voiceSerial++;playVoice(event);
+ if(voiceQueue.length>=6)voiceQueue.shift();voiceQueue.push(event);
+ return true
+}
+function queueWitness(victim,why,x,z){
+ if(!ownerSim||voicePending.length>=3)return;
+ const candidates=people().filter(a=>a!==victim&&!a.hard&&a.root.isEnabled()&&Math.hypot(x-a.x,z-a.z)<3.5);
+ candidates.sort((a,b)=>Math.hypot(x-a.x,z-a.z)-Math.hypot(x-b.x,z-b.z));
+ const a=candidates[0];if(!a)return;
+ // Not every mishap produces laughter. The waiter is more likely to be
+ // irritated by a mess; other customers sometimes find the situation funny.
+ const kind=a.waiter?(why==='spill'||why==='break'?'irritation':'gasp'):why==='break'?'gasp':voiceSerial%3===0?'gasp':'laugh';
+ voicePending.push({a,kind,at:elapsed+.55+(voiceSerial%3)*.19,x,z})
+}
+function tickVoices(){
+ if(!voicePending.length)return;
+ for(let i=voicePending.length-1;i>=0;i--){const e=voicePending[i];
+  if(elapsed<e.at)continue;voicePending.splice(i,1);
+  if(!e.a.hard&&people().includes(e.a)&&Math.hypot(e.x-e.a.x,e.z-e.a.z)<4.0)reactVoice(e.a,e.kind,e.kind==='laugh'?.37:.43)
+ }
+}
 const timestep=1/60
 let service=null,cleanJob=null;const servedAt=new Map(),waitingSince=new Map();
 const BREW_SECONDS=3.4,COFFEE_ORDER=1,CROISSANT_ORDER=2,COFFEE_SPOT=V(3.66,1.385,5.77);
@@ -1049,18 +1140,18 @@ function makeWorld(module){
 }
 function releaseBody(o){if(o.grip)letGo(o);if(o.pulledBy)letGo(o.pulledBy);if(o.links)freeRag(o);if(o.rb){o.rb.dispose();o.rb=null}}
 function resetRoom(){
- cafeAudio?.clearMotion();service=null;cleanJob=null;servedAt.clear();waitingSince.clear();
+ cafeAudio?.clearMotion();voiceQueue.length=voicePending.length=0;voiceSerial=0;lastRoomVoice=-10;wetSoundAt=-1000;wetTake=0;service=null;cleanJob=null;servedAt.clear();waitingSince.clear();
  for(const s of fragments)s.shard.dispose();fragments.length=0
  for(const d of coffeeEffects)d.mesh.dispose();coffeeEffects.length=0
  for(const a of people()){
-  releaseBody(a);a.freeUntil=0;a.busy=false;a.hard=false;a.seat=null;a.pose='stand';a.grip=null;a.pulledBy=null;a.hold=null;a.use=null;a.usePose=0;a.useStart=0;a.hit=0;a.lastShock=-1;a.jx=a.jz=a.stagger=a.noSit=a.inX=a.inZ=0;a.netJoints=null;for(const n of a.parts)n.rotationQuaternion=null;a.wishX=a.wishZ=0;a.goal=null;a.serviceReach=null;a.servicePath=null;a.sweepTarget=null;a.lastSweep=-1;a.furnitureTask=null;a.furnitureRetry=0
+  releaseBody(a);a.freeUntil=0;a.busy=false;a.hard=false;a.seat=null;a.pose='stand';a.grip=null;a.pulledBy=null;a.hold=null;a.use=null;a.usePose=0;a.useStart=0;a.hit=0;a.lastShock=-1;a.jx=a.jz=a.stagger=a.noSit=a.inX=a.inZ=0;a.netJoints=null;for(const n of a.parts)n.rotationQuaternion=null;a.wishX=a.wishZ=0;a.goal=null;a.serviceReach=null;a.servicePath=null;a.sweepTarget=null;a.lastSweep=-1;a.furnitureTask=null;a.furnitureRetry=0;a.voiceMemory=null
   a.root.rotationQuaternion=originQ()
  }
  held=null;accum=elapsed=seq=0;received=-1;ownerSim=false
  if(!ready)return
  for(const f of things){
   releaseBody(f);f.root.position.copyFrom(f.home);f.root.rotationQuaternion.copyFrom(f.homeRotation||Q.RotationYawPitchRoll(f.ang||0,0,0))
-  f.replaceAt=0;f.down=f.used=false;f.owner=f.goal=f.delivered=null;f.root.setEnabled(true);f.drinking=false;f.sipRemaining=0;f.lastCarry=null;f.holdVelocity=null;paperOpen(f,false);coffeeReset(f)
+  f.replaceAt=0;f.lastVoiceTip=-10;f.down=f.used=false;f.owner=f.goal=f.delivered=null;f.root.setEnabled(true);f.drinking=false;f.sipRemaining=0;f.lastCarry=null;f.holdVelocity=null;paperOpen(f,false);coffeeReset(f)
   if(f.i<15){f.x=f.home.x;f.z=f.home.z}
  }
  npcs.forEach((a,i)=>{[a.x,a.z]=spots[i];a.mind=null;if(!a.waiter){a.seat=chairs[0];a.pose='sit'}})
@@ -1197,7 +1288,8 @@ function steer(b,q,target,strength,limit){
 function fall(a){
  if(a.hard)return
  stand(a);a.hard=true;a.hit=a.lastShock=elapsed;a.readyTime=0;a.noSit=elapsed+3
- if(a.hold)act(a,'drop')
+ if(a.hold)act(a,'drop');
+ if(reactVoice(a,'grunt',.49))queueWitness(a,'fall',a.x,a.z)
 }
 function tip(a,dx,dz,force,knock){
  if(!a.rb||a.hard)return
@@ -1206,6 +1298,7 @@ function tip(a,dx,dz,force,knock){
  a.rb.applyImpulse(V(dx*j,0,dz*j),point)
  a.lastShock=elapsed
  if(knock)fall(a)
+ else if(force>.64)reactVoice(a,a.waiter?'irritation':'gasp',.42)
 }
 // Follow alternating sole targets. The stance target is fixed in world
 // space until toe-off. Only impulses are applied to the lower leg.
@@ -1665,7 +1758,8 @@ function catchObject(a,f){
  const offset=anchor(a,f),point=pointOf(f,offset)
  if(Math.hypot(a.x-point.x,a.z-point.z)>1.22)return
  stand(a);a.grip={target:f,x:f.x,z:f.z,offset,since:elapsed};a.hold=gripID(f);f.pulledBy=a
- if(a===local)held=f
+ if(a===local)held=f;
+ if(f.parts)reactVoice(f,'irritation',.44)
 }
 function pull(a,dt){
  const grip=a.grip,f=grip.target
@@ -1911,7 +2005,7 @@ function updateChips(dt){
 }
 function breakItem(f){
  f.crack=false;f.used=true;f.delivered=null;f.replaceAt=elapsed+15
- scatter(f,f.root.position);releaseBody(f);f.root.setEnabled(false)
+ scatter(f,f.root.position);queueWitness(null,'break',f.root.position.x,f.root.position.z);releaseBody(f);f.root.setEnabled(false)
 }
 function replenish(f){
  // Leave the mess where it fell. A replacement comes from the counter.
@@ -1931,8 +2025,13 @@ function simulate(dt){
  for(const a of people()){if(a.grip)pull(a,dt);if(a.furnitureTask)furnitureAssist(a,dt)}
  for(const p of props)if(p.rb&&fragile(p)&&!p.owner)p.dropSpeed=-p.rb.getLinearVelocity().y
  world._step(dt)
- for(const f of pieces)locate(f)
- resolvePeople(dt)
+ for(const f of pieces){
+  const was=f.down;locate(f);
+  if(f.down&&!was&&Math.hypot(f.x,f.z)<9&&f.rb.getAngularVelocity().lengthSquared()>.9&&elapsed-(f.lastVoiceTip??-10)>5){
+   f.lastVoiceTip=elapsed;queueWitness(null,'break',f.x,f.z)
+  }
+ }
+ resolvePeople(dt);tickVoices()
 
  for(const p of props){
   if(p.used){replenish(p);continue}
@@ -1953,7 +2052,7 @@ function locate(f){
 
 function pass(x,z){if(x< -4.75||x>4.75||z< -5.3||z>7.03)return false;return !colliders.some(c=>Math.abs(x-c.x)<c.w/2+.21&&Math.abs(z-c.z)<c.d/2+.21)}
 function advance(a,dx,dz){if(pass(a.x+dx,a.z))a.x+=dx;if(pass(a.x,a.z+dz))a.z+=dz}
-const PUBLIC_CAFE='CAFE', CHANNEL_PREFIX='we-are-still-alive-cafe-v020:';
+const PUBLIC_CAFE='CAFE', CHANNEL_PREFIX='we-are-still-alive-cafe-v021:';
 let playing=false,room='',channel=null,client=null,online=false,players=[],host='',id='',start=0,held=null,selected=null,camYaw=0,joy={x:0,y:0},keys={},moveId=null,origin=[0,0],lastNet=0,lastState=0;
 let spawned=false,forceFullFrame=false
 function send(event,payload){if(channel&&online)channel.send({type:'broadcast',event,payload})}
@@ -2031,6 +2130,7 @@ function listen(ch){
   if(p.service&&typeof p.service.customer==='string'&&Number.isInteger(p.service.chair)&&Number.isInteger(p.service.table)&&['approach','offer','stock','machine','positionCup','brew','deliver','place'].includes(p.service.phase)){
    service={...p.service,until:elapsed+clamp(Number(p.service.remaining)||0,0,90),since:elapsed-clamp(Number(p.service.age)||0,0,90)}
   }else service=null;
+  if(!first&&Array.isArray(p.voices))for(const event of p.voices.slice(0,6))playVoice(event);
   if(local.hold&&!held)held=[...pieces,...people()].find(o=>gripID(o)===local.hold)||null
  })
 }
@@ -2365,7 +2465,8 @@ function cancelFurnitureTask(a,retry=9){
  if(!a.furnitureTask)return;
  if(a.grip?.target===a.furnitureTask.f)letGo(a);
  a.furnitureTask=null;a.wishX=a.wishZ=0;a.servicePath=null;a.serviceReach=null;
- a.furnitureRetry=elapsed+retry
+ a.furnitureRetry=elapsed+retry;
+ if(retry>=18)reactVoice(a,'irritation',.31)
 }
 function furnitureHands(a,yaw){
  const f=a.grip.target,offset=a.grip.offset,right=pointOf(f,offset);
@@ -2635,7 +2736,7 @@ function tickWorld(dt,now){
   if(forceFullFrame||seq%15===0||str!==f.prev){objects.push(row);f.prev=str}
  }
  forceFullFrame=false
- send('frame',{by:id,start,seq:++seq,objects,service:service?{...service,remaining:Math.max(0,service.until-elapsed),age:Math.max(0,elapsed-service.since)}:null,actors:people().map(a=>[a.id,...pack(a),a.yaw,a.vx,a.vz,+!!a.hard,a.seat?.i??-1,a.hold,a.links?a.parts.flatMap(l=>(l.rotationQuaternion||originQ()).asArray().map(n=>+n.toFixed(3))):null,+!!a.settled,+!!a.pulledBy,a.use||null,Math.round((a.usePose||0)*1000),Math.round((a.sipAngle||0)*1000),a.use==='sweep'?a.sweepTarget:null])})
+ send('frame',{by:id,start,seq:++seq,objects,voices:voiceQueue.splice(0,6),service:service?{...service,remaining:Math.max(0,service.until-elapsed),age:Math.max(0,elapsed-service.since)}:null,actors:people().map(a=>[a.id,...pack(a),a.yaw,a.vx,a.vz,+!!a.hard,a.seat?.i??-1,a.hold,a.links?a.parts.flatMap(l=>(l.rotationQuaternion||originQ()).asArray().map(n=>+n.toFixed(3))):null,+!!a.settled,+!!a.pulledBy,a.use||null,Math.round((a.usePose||0)*1000),Math.round((a.sipAngle||0)*1000),a.use==='sweep'?a.sweepTarget:null])})
 }
 
 function reset(){espressoStream.setEnabled(false);$('serviceActions').hidden=true;cancelInput();clearSelection();focus=null;lastView=0;moveId=null;joy={x:0,y:0};fingers.clear();angle=camYaw=0;elevation=pitch=.27;resetRoom();spawned=false;remote.forEach(a=>a.root.dispose());remote.clear();start=0;forceFullFrame=false;lastNet=0;lastState=0}
@@ -2649,7 +2750,7 @@ const current=channel;channel.on('presence',{event:'sync'},()=>{
  const state=current.presenceState(),before=players.join(',')
  players=Object.keys(state).sort((a,b)=>(state[a][0].joined||0)-(state[b][0].joined||0)||a.localeCompare(b));updateOnlineCount()
  if(players.indexOf(id)>=4){fail('The café is full. Please try again in a moment.');return}
- if(host!==players[0]){received=-1;seq=0;forceFullFrame=true}
+ if(host!==players[0]){received=-1;seq=0;forceFullFrame=true;voiceQueue.length=voicePending.length=0}
  host=players[0]
  if(before!==players.join(','))forceFullFrame=true
  if(!spawned&&players.includes(id)){spawned=true;let sp=spawn[players.indexOf(id)];if(sp){local.x=sp[0];local.z=sp[1]}}
