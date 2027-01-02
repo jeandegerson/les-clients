@@ -126,7 +126,8 @@ window.studio = (() => {
     if(!subject)throw Error('Missing film subject: '+plan.subject);
     const motion=subject.paperMotion;
     const age=elapsed-(local.biteAt??-100);
-    evidence.push({time,fill:subject.liquid?.fill,spillCry:people().some(a=>a.splashMemory?.source===subject.id&&a.splashMemory?.cried),
+    const customer=npcs.find(n=>!n.waiter);
+    evidence.push({time,weatherRain:weatherVisual.level?.rain||0,customerDrinking:customer.use==='drink'&&subject.owner===customer.id,customerSip:!!subject.drinking,customerDrunk:subject.liquid?.drunk||0,customerSeated:!!customer.seat&&!customer.hard,fill:subject.liquid?.fill,spillCry:people().some(a=>a.splashMemory?.source===subject.id&&a.splashMemory?.cried),
       held:subject.owner===local.id,reading:local.use==='read',
       jaw:local.jaw?.rotation.x||0,chew:age>.18&&age<1.17?local.jaw?.rotation.x||0:0,
       bites:subject.bites||0,consumed:!!subject.used,

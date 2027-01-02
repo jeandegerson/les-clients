@@ -45,3 +45,24 @@ python cinema/produce.py cinema/old-news.json --brief 'Read the paper twice, the
 For a new scene, the developer writes a recipe first. For a failed rehearsal the runner supplies diagnostics and requests permanent game mechanics. It retries at most twice by default and runs npm test after development. A change to existing requirements, seed or subject stops the cycle for review. No hosted coding service, recurring schedule or Instagram token is configured here.
 
 Before releasing a film, inspect the close-ups and the final mix. The checks can verify joint motion, timing, item state and landing. They cannot judge whether a gesture looks convincing. Paper leaves share a collision body and have individual visual flex. Facial deformation uses the loaded human skin rig. The emergency primitive fallback lacks facial skinning.
+
+## A contemplative rainy film
+
+The production weather system (not a screen overlay) uses the room's shared
+clock, starting with a rainy period in a fresh rehearsal. The recipe below
+records the ordinary customer drinking naturally, without driving the NPC or
+forcing cup movement. The score is an original composition rendered offline
+with the local TimGM6mb instrument; it is not played in the live café.
+
+```sh
+python cinema/rain_score.py
+python cinema/render.py cinema/rain-afternoon.json --width 540 --score /tmp/rain-score.wav --out films/the-hour-of-rain.mp4
+```
+
+Optionally set `CAFE_BABYLON` to a local copy of the game's pinned Babylon
+8.32.1 script to render with the exact public engine. The default still uses
+the locked development version.
+
+The local instrument is TimGM6mb, by Tim Brechbill (2004) and David Bolton
+(2010), distributed by Debian under GPL-2. The score contains newly composed
+notes, and no soundfont binary or commercial recording is redistributed.

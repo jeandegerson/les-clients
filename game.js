@@ -290,6 +290,13 @@ for(let x of [-4.7,4.7])for(let z of [1.8,4.3,6.6]){
  for(let j=0;j<3;j++)box('print lettering',x*.972,1.71-j*.044,z,.018,.016,.36-j*.05,'shadow')
 }
 for(let x of [-3,0,3]){cyl('lamp stem',x,2.9,4.1,.04,.65,.04,'metal');profile('pendant opal shade',[[2.45,.21,.21],[2.49,.28,.28],[2.57,.21,.21],[2.65,.08,.08]],12,'lampglow',null,V(x,0,4.1));cyl('pendant brass cap',x,2.66,4.1,.12,.055,.12,'brass')}
+// Two matching pendants above the front bistro tables; visually part of
+// the salon, with a single bounded warm lighting source during rain.
+for(const x of [-3,3]){
+ cyl('front pendant stem',x,2.95,2.35,.035,.59,.035,'metal');
+ profile('front pendant opal shade',[[2.48,.17,.17],[2.52,.25,.25],[2.60,.18,.18],[2.68,.07,.07]],12,'lampglow',null,V(x,0,2.35));
+ cyl('front pendant brass cap',x,2.70,2.35,.10,.045,.10,'brass')
+}
 // The enlarged rear salon is part of the public café. It carries the
 // marble-and-mahogany language of the original rather than kitchen finishes.
 // The commercial kitchen is a distinct, enclosed room behind a swing door.
@@ -888,7 +895,7 @@ function coffeeStep(f,dt){
  // A sip is consumption, not a spill; only the authoritative mouth-contact
  // phase can remove liquid this way. The same cup can still spill normally.
  if(f.sipContact&&f.owner){
-  if(f.drinking){const taken=Math.min(l.fill,Math.max(0,f.sipRemaining||0),dt*.44);l.fill-=taken;l.drunk+=taken;f.sipRemaining-=taken}
+  if(f.drinking){const taken=Math.min(l.fill,Math.max(0,f.sipRemaining||0),dt*.44/(f.sipTempo||1));l.fill-=taken;l.drunk+=taken;f.sipRemaining-=taken}
   l.v.copyFrom(f.holdVelocity||V());l.slosh.scaleInPlace(Math.exp(-dt*9));l.n.copyFrom(coffeeNormal(f));return
  }
  const velocity=f.rb?f.rb.getLinearVelocity():f.holdVelocity||V();
@@ -1640,7 +1647,7 @@ function resetRoom(){
  if(!ready)return
  for(const f of things){
   releaseBody(f);f.root.position.copyFrom(f.home);f.root.rotationQuaternion.copyFrom(f.homeRotation||Q.RotationYawPitchRoll(f.ang||0,0,0))
-  f.flight=0;if(f.paperMotion)f.paperMotion.reading=false;f.tidyRetry=0;f.replaceAt=0;f.lastVoiceTip=-10;f.down=f.used=false;f.owner=f.goal=f.delivered=null;f.root.setEnabled(true);f.drinking=f.sipContact=false;f.sipRemaining=0;f.lastCarry=null;f.holdVelocity=null;paperOpen(f,false);coffeeReset(f);croissantBites(f,0)
+  f.flight=0;if(f.paperMotion)f.paperMotion.reading=false;f.tidyRetry=0;f.replaceAt=0;f.lastVoiceTip=-10;f.down=f.used=false;f.owner=f.goal=f.delivered=null;f.root.setEnabled(true);f.drinking=f.sipContact=false;f.sipRemaining=0;f.sipTempo=1;f.lastCarry=null;f.holdVelocity=null;paperOpen(f,false);coffeeReset(f);croissantBites(f,0)
   if(f.i<15){f.x=f.home.x;f.z=f.home.z}
  }
  npcs.forEach((a,i)=>{[a.x,a.z]=spots[i];a.root.setEnabled(true);a.root.position.set(a.x,a.z<.2?.07:.13,a.z);a.mind=null;if(!a.waiter){a.seat=chairs[0];a.pose='sit'}});resetPigeonNetwork()
@@ -1715,10 +1722,11 @@ function noteBite(a){
  a.biteAt=ownerSim?elapsed:streetClock;
  cafeAudio?.effect('crunch',a.x,a.z,.43)
 }
+function drinkAge(a){return (elapsed-a.useStart)/(a.drinkTempo||1)}
 function stepUse(a,dt,speed){
  const p=a.use&&heldProp(a);
  if(a.use&&(!p||a.hard||a.pulledBy||a.grip||speed>.15))endUse(a);
- const age=elapsed-(a.useStart||0);
+ const age=a.use==='drink'?drinkAge(a):elapsed-(a.useStart||0);
  if(a.use==='pour'&&age>=2.05)endUse(a);
  if(a.use==='drink'&&age>=2.82)endUse(a);
  if(a.use==='sweep'&&age>=2.8)endUse(a);
@@ -2630,7 +2638,7 @@ function gripTransform(f,a,physical=true){
 function carry(f,a,dt){
  let g=gripTransform(f,a,true);
  if(f.kind==='coffee'){
-  const age=elapsed-a.useStart,mouth=mouthPoint(a),lip=g.position.add(CUP_LIP.applyRotationQuaternion(g.rotation));
+  const age=drinkAge(a),mouth=mouthPoint(a),lip=g.position.add(CUP_LIP.applyRotationQuaternion(g.rotation));
   const near=B.Vector3.Distance(lip,mouth)<.14,active=a.use==='drink'&&age>=.68&&age<=1.98;
   const tilt=near&&active&&f.sipRemaining>0&&f.liquid.fill>.001?-clamp(.12+1.30*(1-f.liquid.fill),.28,1.4):0;
   a.sipAngle=(a.sipAngle||0)+(tilt-(a.sipAngle||0))*(1-Math.exp(-dt*12));
@@ -2664,7 +2672,7 @@ function carry(f,a,dt){
  }
  f.drinking=f.sipContact=false;
  if(f.kind==='coffee'&&a.use==='drink'&&!a.hard&&!a.pulledBy&&!a.grip){
-  const age=elapsed-a.useStart,lip=g.position.add(CUP_LIP.applyRotationQuaternion(g.rotation)),gap=B.Vector3.Distance(lip,mouthPoint(a));
+  const age=drinkAge(a),lip=g.position.add(CUP_LIP.applyRotationQuaternion(g.rotation)),gap=B.Vector3.Distance(lip,mouthPoint(a));
   f.sipContact=age>=.68&&age<=2.34&&gap<.15;
   f.drinking=f.sipContact&&age<=1.98&&gap<.125&&Math.abs(a.sipAngle||0)>.16
  }
@@ -2715,7 +2723,7 @@ function act(a,op,f){
   if(op==='stopRead'){if(a.use==='read')endUse(a);return}
   if(!item||a.use||Math.hypot(a.wishX||0,a.wishZ||0)>.15)return;
   if(op==='read'&&item.kind==='paper'||(op==='drink'||op==='pour')&&item.kind==='coffee'&&item.liquid.fill>.001||op==='eat'&&item.kind==='croissant'&&(item.bites||0)<3){
-   a.use=op;a.useStart=elapsed;a.usePose=0;a.sipAngle=0;if(op==='drink')item.sipRemaining=.26;if(op==='eat'){a.eatCycle=-1;a.eatDuration=(3-(item.bites||0))*1.85}
+   a.use=op;a.useStart=elapsed;a.usePose=0;a.sipAngle=0;if(op==='drink'){a.drinkTempo=a.id.startsWith('npc')?1.68:1;item.sipTempo=a.drinkTempo;item.sipRemaining=.26;}if(op==='eat'){a.eatCycle=-1;a.eatDuration=(3-(item.bites||0))*1.85}
   }
   return
  }
@@ -4032,7 +4040,7 @@ function calmCustomer(a,mind){
  if(elapsed<m.next)return;
  if(item){
   if(item.kind==='coffee'&&item.liquid.fill>.045){
-   act(a,'drink',item);m.next=elapsed+5.0;return
+   act(a,'drink',item);m.next=elapsed+6.0;return
   }
   if(item.kind==='croissant'&&(item.bites||0)<3){
    act(a,'eat',item);m.next=elapsed+7;return
@@ -4663,15 +4671,110 @@ function tickPigeons(dt){
  }
 }
 function updateOnlineCount(){const n=players.length;setText('onlineCount',n+' '+(n===1?'player':'players')+' online')}
+// Shared weather is derived from the already replicated/persisted street
+// clock. No new database rows, subscriptions, physics bodies or audio loops.
+const WEATHER_PERIOD=960;
+function weatherAt(clock){
+ const p=((Number.isFinite(clock)?clock:0)%WEATHER_PERIOD+WEATHER_PERIOD)%WEATHER_PERIOD;
+ const ease=x=>{x=Math.max(0,Math.min(1,x));return x*x*(3-2*x)};
+ // A long overcast spell, clearing after the shower, then another front.
+ const rain=p<200? .86+.07*Math.sin(p*.033):p<285?.86*(1-ease((p-200)/85)):p<700?0:p<815?.86*ease((p-700)/115):.86+.06*Math.sin((p-815)*.027);
+ const wet=p<285?.94:p<410?.94*(1-ease((p-285)/125)):p<700?0:p<835?.94*ease((p-700)/135):.94;
+ const cloud=p<225?1:p<365?1-ease((p-225)/140):p<675?0:p<805?ease((p-675)/130):1;
+ return {rain,wet,cloud};
+}
+const weatherVisual={rain:null,pools:null,light:null,positions:null,drops:[],level:null,lastLight:-10,lastRain:-10,updates:0};
+function buildWeather(){
+ if(weatherVisual.rain)return;
+ let rseed=12839;
+ const wr=()=>((rseed=Math.imul(rseed,1664525)+1013904223>>>0)/4294967296);
+ const n=mobileLight?144:420;
+ const pos=new Float32Array(n*12),norm=new Float32Array(n*12),colors=new Float32Array(n*16),ids=[];
+ for(let i=0;i<n;i++){
+  // Rain only outside the frontage and the awning. Far drops provide depth;
+  // the nearer area is deliberately denser than the far side of the road.
+  const near=i<Math.floor(n*.73),x=(wr()-.5)*(near?13:30),z=near?-2.4-wr()*4.1:-6.5-wr()*5.6;
+  weatherVisual.drops.push({x,z,phase:wr()*5.2,speed:5.3+wr()*2.8,len:.16+wr()*.27,w:.010+wr()*.012,near});
+  for(let j=0;j<4;j++){norm[i*12+j*3+2]=1;colors.set([.64,.73,.80,j===0||j===3?.12:.65],i*16+j*4)}
+  const a=i*4;ids.push(a,a+1,a+2,a,a+2,a+3)
+ }
+ const streaks=new B.Mesh('street rain · one batched mesh',scene),vd=new B.VertexData();
+ vd.positions=pos;vd.normals=norm;vd.indices=ids;vd.colors=colors;vd.applyToMesh(streaks,true);
+ const m=new B.StandardMaterial('rain streaks',scene);m.disableLighting=true;m.diffuseColor=new B.Color3(1,1,1);m.emissiveColor=new B.Color3(.66,.75,.83);m.specularColor=new B.Color3(0,0,0);m.backFaceCulling=false;m.alpha=.45;m.disableDepthWrite=true;
+ streaks.material=m;streaks.isPickable=false;streaks.hasVertexAlpha=true;streaks.alwaysSelectAsActiveMesh=true;streaks.setEnabled(false);
+ weatherVisual.rain=streaks;weatherVisual.positions=pos;
+ // A single flat, feathered batch for rain-darkened pavement and small
+ // shallow pools. Not a reflection pass or collision surface.
+ const pp=[],pc=[],pi=[],pn=[];
+ for(let i=0;i<(mobileLight?15:28);i++){
+  const x=(wr()-.5)*21,z=-2.56-wr()*9.5,y=z>-6.75?.074:.005;
+  const rx=.20+wr()*.62,rz=.09+wr()*.39,b=pp.length/3;
+  pp.push(x,y,z);pn.push(0,1,0);pc.push(.35,.42,.48,.48);
+  for(let k=0;k<10;k++){const a=2*Math.PI*k/10,ir=.77+wr()*.23;
+   pp.push(x+Math.cos(a)*rx*ir,y,z+Math.sin(a)*rz*ir);pn.push(0,1,0);pc.push(.40,.48,.53,0);
+   if(k)pi.push(b,b+k+1,b+k)
+  }
+  pi.push(b,b+1,b+10)
+ }
+ const pools=new B.Mesh('pavement rain sheen · one batch',scene),pv=new B.VertexData();
+ pv.positions=pp;pv.normals=pn;pv.indices=pi;pv.colors=pc;pv.applyToMesh(pools);
+ const pm=new B.StandardMaterial('wet pavement sheen',scene);pm.disableLighting=true;pm.diffuseColor=new B.Color3(.60,.69,.77);pm.emissiveColor=new B.Color3(.31,.38,.45);pm.specularColor=new B.Color3(0,0,0);pm.alpha=0;pm.backFaceCulling=false;pm.disableDepthWrite=true;
+ pools.material=pm;pools.isPickable=false;pools.hasVertexAlpha=true;pools.setEnabled(false);
+ weatherVisual.pools=pools;
+ // One short-range, shadowless warm lamp replaces the lost sunlight during
+ // the storm. Off entirely in dry weather. No post-processing added.
+ const light=new B.PointLight('warm salon pendant',V(-3,2.43,2.35),scene);
+ light.diffuse=new B.Color3(1,.63,.33);light.specular=new B.Color3(.12,.075,.04);light.range=5.2;light.intensity=0;light.setEnabled(false);weatherVisual.light=light;
+ mats.road.unfreeze();mats.paving.unfreeze();
+}
+function updateWeather(clock,now,menu=false){
+ if(!weatherVisual.rain)return;
+ const w=weatherAt(clock),old=weatherVisual.level;
+ if(!old||Math.abs(w.cloud-old.cloud)>.012||Math.abs(w.wet-old.wet)>.012||Math.abs(w.rain-old.rain)>.025||now-weatherVisual.lastLight>1500){
+  const c=w.cloud,u=w.wet;
+  scene.clearColor.set(.12+.23*c,.55-.12*c,.87-.36*c,1);
+  scene.fogColor.set(.63-.22*c,.72-.23*c,.77-.20*c);
+  scene.fogStart=32-20*c;scene.fogEnd=91-47*c;
+  sky.intensity=.86-.33*c;sky.diffuse.set(.91-.20*c,.94-.14*c,1-.08*c);sky.groundColor.set(.43-.12*c,.30+.045*c,.22+.15*c);
+  sun.intensity=.91-.74*c;sun.diffuse.set(1-.27*c,.83-.04*c,.63+.25*c);
+  mats.road.diffuseColor.set(1-.32*u,1-.26*u,1-.22*u);
+  mats.paving.diffuseColor.set(1-.24*u,1-.21*u,1-.17*u);
+  mats.road.specularColor.set(.035+.14*u,.035+.15*u,.035+.16*u);
+  mats.paving.specularColor.set(.035+.08*u,.035+.085*u,.035+.09*u);
+  weatherVisual.light.intensity=(mobileLight?.65:.92)*c;weatherVisual.light.setEnabled(c>.03);
+  weatherVisual.pools.setEnabled(u>.025);weatherVisual.pools.material.alpha=.68*u;
+  weatherVisual.rain.setEnabled(w.rain>.025);weatherVisual.rain.material.alpha=.61*w.rain;
+  weatherVisual.level=w;weatherVisual.lastLight=now;
+ }
+ // The menu is intentionally one static frame. While playing, only the
+ // already-budgeted render updates a single small vertex buffer.
+ if(w.rain<.025){weatherVisual.rain.setEnabled(false);return}
+ if(menu&&weatherVisual.menuFrame)return;weatherVisual.menuFrame=menu;
+ if(!menu&&now-weatherVisual.lastRain<30)return;
+ const drops=weatherVisual.drops,p=weatherVisual.positions,t=clock;
+ let forward=camera.getTarget().subtract(camera.position);const h=Math.hypot(forward.x,forward.z)||1;
+ const rx=forward.z/h,rz=-forward.x/h;
+ for(let i=0;i<drops.length;i++){
+  const d=drops[i],fall=(d.phase+t*d.speed)%5.2,baseY=5.35-fall,drift=.095*fall,x=d.x+drift,z=d.z;
+  const lo=Math.max(.08,baseY-d.len),hi=Math.max(lo,baseY);
+  const a=i*12,wx=d.w*rx,wz=d.w*rz;
+  // True world-space streaks, never screen overlays; occluded by the actual
+  // façade, people and furniture. Short streaks taper at the falling end.
+  p[a]=x-wx;p[a+1]=hi;p[a+2]=z-wz;p[a+3]=x+wx;p[a+4]=hi;p[a+5]=z+wz;p[a+6]=x+wx*.25+.095*d.len;p[a+7]=lo;p[a+8]=z+wz*.25;p[a+9]=x-wx*.25+.095*d.len;p[a+10]=lo;p[a+11]=z-wz*.25;
+ }
+ weatherVisual.rain.updateVerticesData(B.VertexBuffer.PositionKind,p,false,false);
+ weatherVisual.lastRain=now;weatherVisual.updates++;
+}
+
 function setText(id,text){const el=$(id);if(el.textContent!==text)el.textContent=text}
-function update(dt,now){if(!playing){hideStreetWalkers();camera.fov=PORTRAIT_FOV;fadeScreens(null,0);camera.position.set(4.7,1.8,-7.4);camera.setTarget(V(-1.2,1.6,.1));for(let a of npcs)pose(a,dt);return}
+function update(dt,now){if(!playing){hideStreetWalkers();camera.fov=PORTRAIT_FOV;fadeScreens(null,0);camera.position.set(4.7,1.8,-7.4);camera.setTarget(V(-1.2,1.6,.1));for(let a of npcs)pose(a,dt);updateWeather(0,now,true);return}
 {let x=joy.x+(keys.KeyD||keys.ArrowRight?1:0)-(keys.KeyA||keys.ArrowLeft?1:0),z=-joy.y+(keys.KeyW||keys.ArrowUp?1:0)-(keys.KeyS||keys.ArrowDown?1:0),l=Math.max(1,Math.hypot(x,z));x/=l;z/=l;let dx=x*Math.cos(angle)+z*Math.sin(angle),dz=z*Math.cos(angle)-x*Math.sin(angle);local.wishX=dx*2.2;local.wishZ=dz*2.2;if(Math.hypot(dx,dz)>.13)local.yaw=Math.atan2(dx,dz)
 tickWorld(dt,now)
 contextualActions()
 }
 
 tickPigeons(dt);
-orbit(lastView?Math.min(.14,(now-lastView)/1000):dt);lastView=now;tickStreetWalkers(streetClock)
+orbit(lastView?Math.min(.14,(now-lastView)/1000):dt);lastView=now;tickStreetWalkers(streetClock);updateWeather(streetClock,now)
 cafeAudio?.update(now,local,people(),things,angle)
 
 }
@@ -4727,6 +4830,6 @@ window.addEventListener('pointerdown',()=>{if(playing)cafeAudio?.unlock()});
 const buttons=[$('enter')]
 buttons.forEach(b=>b.disabled=true);$('status').textContent='Opening the café…'
 window.LC_READY=Promise.resolve().then(()=>window.HavokPhysics({locateFile:()=> 'https://cdn.jsdelivr.net/npm/@babylonjs/havok@1.3.10/lib/umd/HavokPhysics.wasm'})).then(async module=>{
- window.LC_ART=await artReady;window.LC_HUMANS=await humanReady;if(humanModels?.ready)for(const a of [local,...npcs])humanModels.apply(a);initializeStreetWalkers();makeWorld(module);menuDirty=true;buttons.forEach(b=>b.disabled=false);$('status').textContent=''
+ window.LC_ART=await artReady;window.LC_HUMANS=await humanReady;if(humanModels?.ready)for(const a of [local,...npcs])humanModels.apply(a);initializeStreetWalkers();makeWorld(module);buildWeather();menuDirty=true;buttons.forEach(b=>b.disabled=false);$('status').textContent=''
 }).catch(e=>{$('status').textContent='Physics failed to load. Reload to retry.';console.error(e);throw e})
-window.LC_DEBUG={scene,engine,edgeAA,get performance(){return {...perfStats,mobile:mobileLight,scale:quality,pixelBudget,role:ownerSim?"host":"guest"}},props,tables,chairs,npcs,local,remote,cafeAudio,get state(){return {playing,online,room,players,start,held:held?.id}}};
+window.LC_DEBUG={scene,engine,edgeAA,get weather(){return {...weatherVisual.level,drops:weatherVisual.drops.length,updates:weatherVisual.updates}},get performance(){return {...perfStats,mobile:mobileLight,scale:quality,pixelBudget,role:ownerSim?"host":"guest"}},props,tables,chairs,npcs,local,remote,cafeAudio,get state(){return {playing,online,room,players,start,held:held?.id}}};

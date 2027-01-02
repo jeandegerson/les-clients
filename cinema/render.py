@@ -19,7 +19,7 @@ def serve(route):
     url = urlparse(route.request.url)
     name = Path(url.path).name
     if name in ('babylon.js','HavokPhysics_umd.js','HavokPhysics.wasm'):
-        file = ROOT/'node_modules/babylonjs/babylon.js' if name=='babylon.js' else HAVOK/name
+        file = Path(os.environ.get('CAFE_BABYLON',str(ROOT/'node_modules/babylonjs/babylon.js'))) if name=='babylon.js' else HAVOK/name
         return route.fulfill(path=file, headers={'Access-Control-Allow-Origin':'*'},
                              content_type='application/wasm' if name.endswith('wasm') else 'text/javascript')
     if url.netloc!='localhost' or '..' in url.path.split('/'):
@@ -105,15 +105,29 @@ def soundtrack(report,path):
         wav.setparams((2,2,48000,0,'NONE',''))
         wav.writeframes(array('h',(int(s*volume) for s in mix)).tobytes())
 
-def export(report,frames,out):
+def export(report,frames,out,score=None):
     plan=report['plan']
     soundtrack(report,frames/'room.wav')
+    audio=frames/'room.wav'
+    fade=f"afade=t=out:st={plan['duration']-.2}:d=0.2,apad=pad_dur=2"
+    if score is not None:
+        # Optional local original/user-provided film score. Never shipped in
+        # the game or downloaded by its browser; the room remains quiet.
+        total=plan['duration']+2
+        audio=frames/'film-mix.wav'
+        mix=(f"[0:a]volume=0.24,apad,atrim=duration={total}[room];"
+             f"[1:a]loudnorm=I=-20:TP=-2:LRA=9,aresample=48000,apad,atrim=duration={total}[music];"
+             f"[room][music]amix=inputs=2:duration=longest:normalize=0,alimiter=limit=0.90:level=0,atrim=duration={total}")
+        subprocess.run(['ffmpeg','-loglevel','error','-y','-i',str(frames/'room.wav'),'-i',str(score),
+                        '-filter_complex',mix,'-ac','2','-ar','48000',str(audio)],check=True)
+        fade=f"afade=t=out:st={total-.65}:d=0.65"
+
     # Two seconds of quiet after the punchline.
     vf=("scale=1080:1920:flags=lanczos,setsar=1,tpad=stop_mode=add:stop_duration=2:color=0x25241f,"
         "drawtext=font=Serif:text='casual coffee game':fontsize=76:fontcolor=0xeee3c9:"
         "x=(w-tw)/2:y=(h-th)/2:enable='gte(t,%d)',format=yuv420p"%plan['duration'])
     subprocess.run(['ffmpeg','-loglevel','error','-y','-framerate','30','-i',str(frames/'%05d.jpg'),
-        '-i',str(frames/'room.wav'),'-vf',vf,'-af',f"afade=t=out:st={plan['duration']-.2}:d=0.2,apad=pad_dur=2",
+        '-i',str(audio),'-vf',vf,'-af',fade,
         '-c:v','libx264','-threads','4','-preset','veryfast','-crf','17','-c:a','aac','-b:a','192k',
         '-movflags','+faststart',str(out)],check=True)
     caption=plan['caption']
@@ -140,6 +154,7 @@ def main():
     parser.add_argument('scene',type=Path,nargs='?',default=HERE/'chair.json')
     parser.add_argument('--out',type=Path,default=Path('reel.mp4'))
     parser.add_argument('--seed',type=int)
+    parser.add_argument('--score',type=Path,help='Optional local original or authorised music file, film only')
     parser.add_argument('--rehearse',action='store_true')
     parser.add_argument('--width',type=int,choices=[270,540,720,1080],default=1080)
     args=parser.parse_args()
@@ -159,7 +174,7 @@ def main():
             if args.rehearse:return
         report=capture(plan,args.width,frames,1,seed)
         verify(plan,report)
-        export(report,frames,args.out)
+        export(report,frames,args.out,score=args.score)
 
 if __name__=='__main__':
     main()

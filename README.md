@@ -165,3 +165,31 @@ Five recurring people share exactly the same anatomical meshes, hair, clothing, 
 A review of the original footage exposed open neck/collar geometry, angular scream mouths, uneven finger deformation, oversized bead-like espresso droplets, insufficient whole-body reaction and the missing salon ceiling. The shared skin geometry now includes a blended neck, recessed mouth cavity and a small upper tooth edge. Smooth, mirrored visual finger weights adapt to the actual held cup, pastry or newspaper. The canvas tote has a closer shoulder strap and softer, matte folds. A genuine significant splash interrupts eating, reading or sipping and drives a short physical recoil and free-hand guard with bounded impulses. The original thresholds, liquid conservation and host authority remain intact. Falling coffee beads are thinner and align with their ballistic velocity. The croissant uses a continuous laminated crescent with a distinct bitten end while conserving the same prop and bite rules. The new salon ceiling is part of the normal camera obstruction system; low eye-level views no longer see buildings through the roof. No new physics bodies, textures, subscriptions, or database writes are required.
 
 The same espresso scene is re-recorded offline in the game, with clear camera lines and the original 20-second format. Added a physical pour, protective reaction, conservation and ceiling regression. The filmmaker can choose solid architectural occlusion without changing gameplay rules.
+
+### v0.32 · The hour of rain
+
+The café now passes through quiet overcast showers, gradual clearing and
+brighter intervals. Weather derives from the existing shared street clock,
+so it follows the current room through reconnects and host migration without
+additional realtime messages, database writes or migrations. Rain is drawn as
+one batched mesh (144 streaks on touch devices, 420 on desktop), restricted to
+the outdoor street beyond the café awning. A second tiny, transparent batch
+suggests wet pavement; no reflection targets, particle physics, shadow maps,
+or background audio were added. The original mobile framebuffer and 30 FPS
+render cap are unchanged. A single shadowless, short-range amber pendant
+comes on in overcast weather; clear weather restores the original daylight.
+
+The autonomous customer now takes a measured 4.74-second coffee sip instead
+of 2.82 seconds, with the same physical lip/contact/volume rules and modest
+pauses between sips. Player-controlled drink timing remains unchanged. No
+items, seated positions, world snapshots or service rules were reset.
+
+The rainy cinematic recipe in `cinema/rain-afternoon.json` rehearses the real
+NPC and actual shared weather. `cinema/rain_score.py` renders an original short
+piano-and-strings score using a local soundfont, with restrained tape wear and
+room reverberation; this soundtrack is only for the offline film, not loaded
+by the live game. Use `CAFE_BABYLON` with a local copy of the pinned production
+Babylon build if needed, and `--score /tmp/rain-score.wav` for the final cut.
+
+Weather unit check: `node tests/weather.cjs`. Live shared-clock smoke:
+`npm run test:weather-match` creates a uniquely named isolated test room.
