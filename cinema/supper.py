@@ -1,0 +1,24 @@
+"""Render a scripted offline special using the café engine. Run from the repository root."""
+from render import HERE, ROOT, Path, patch, serve, sync_playwright, urlparse
+import base64, os
+import sys
+out=Path(sys.argv[1]);out.mkdir(exist_ok=True,parents=True)
+width,step=map(int,sys.argv[2:4])
+def route(r):
+ if Path(urlparse(r.request.url).path).name!='game.js':return serve(r)
+ src=patch((ROOT/'game.js').read_text(),'\nrequestAnimationFrame(frame);','')
+ # Replace one static door with a hinged door in the film set.
+ src=patch(src,'for(const x of [-3.42,-2.53])','for(const x of [-2.53])')
+ r.fulfill(body=src+'\n'+(HERE/'supper.js').read_text(),content_type='text/javascript')
+with sync_playwright() as pw:
+ b=pw.chromium.launch(executable_path=os.environ.get('CHROMIUM'),args=['--enable-unsafe-swiftshader'])
+ p=b.new_page(viewport={'width':width,'height':width*16//9})
+ p.on('pageerror',lambda e:print(e));p.route('**/*',route)
+ p.goto('http://localhost/index.html')
+ p.evaluate('()=>supper()')
+ frames=range(int(sys.argv[4]) if len(sys.argv)>4 else 0,int(sys.argv[5]) if len(sys.argv)>5 else 1320,step)
+ for i in frames:
+  raw=p.evaluate('n=>take(n/30)',i)
+  (out/f'{i:05}.jpg').write_bytes(base64.b64decode(raw))
+  if i%30==0:print(i//30,flush=True)
+ b.close()

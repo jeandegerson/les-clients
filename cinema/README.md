@@ -82,3 +82,17 @@ python cinema/rain_score.py
 ffmpeg -y -i /tmp/rain-score.wav -af 'atempo=0.62222222,apad,atrim=duration=45,afade=t=out:st=43.8:d=1.2' /tmp/rain-score-45.wav
 python cinema/render.py cinema/rain-pigeon.json --width 540 --score /tmp/rain-score-45.wav --out films/the-hour-of-rain-with-a-pigeon.mp4
 ```
+
+## Supper on the terrace
+
+This 44-second short is a scripted production. The cast uses the café meshes and skeletons, with offline arm targets, facial deformation, a folding newspaper, a hinged oven, prop animation and a faster street clock during the weather change. The camera follows a fixed shot list. The production script runs in a separate browser without joining a multiplayer room. These actions are specific to the shoot.
+
+Run from the repository root with the standard renderer dependencies. Use an empty output directory. The last two numbers are the portrait width and frame stride. Set the stride to 15 for a rehearsal or 1 for the full film. Optional start and end frame arguments limit pickups to a half-open interval.
+
+```sh
+python cinema/supper.py frames 540 1
+python cinema/supper_mix.py stems mix.wav
+python cinema/supper_export.py frames mix.wav supper.mp4
+```
+
+The mix uses NumPy, SciPy, the included game effects and six external stereo 48 kHz PCM16 WAV stems. Keep the original recordings with the production assets. The music and recordings are separate from the repository. Supply waltz.wav (46 seconds), rain.wav (16), wings.wav (3), kitchen.wav (8), chop.wav (4) and street.wav (38). The cutting sequence synchronizes individual transients from the original knife take. A replacement recording needs updated offsets. The exporter also accepts a finished 46-second mix directly and adds the two-second house card.
