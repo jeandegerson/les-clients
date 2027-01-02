@@ -90,9 +90,9 @@ This 44-second short is a scripted production. The cast uses the café meshes an
 Run from the repository root with the standard renderer dependencies. Use an empty output directory. The last two numbers are the portrait width and frame stride. Set the stride to 15 for a rehearsal or 1 for the full film. Optional start and end frame arguments limit pickups to a half-open interval.
 
 ```sh
-python cinema/supper.py frames 540 1
+python cinema/supper.py frames 576 1
 python cinema/supper_mix.py stems mix.wav
 python cinema/supper_export.py frames mix.wav supper.mp4
 ```
 
-The mix uses NumPy, SciPy, the included game effects and six external stereo 48 kHz PCM16 WAV stems. Keep the original recordings with the production assets. The music and recordings are separate from the repository. Supply waltz.wav (46 seconds), rain.wav (16), wings.wav (3), kitchen.wav (8), chop.wav (4) and street.wav (38). The cutting sequence synchronizes individual transients from the original knife take. A replacement recording needs updated offsets. The exporter also accepts a finished 46-second mix directly and adds the two-second house card.
+The mix uses NumPy, SciPy, the included game effects and ten external stereo 48 kHz PCM16 WAV stems. Keep the original recordings with the production assets. The music and recordings are separate from the repository. Supply waltz.wav (46 seconds), rain.wav (16), wings.wav (3), kitchen.wav (8), chop.wav (4), street.wav (38), ignite.wav (2.5), hiss.wav (1.6), folding.wav (4.4) and hinge.wav (3). The cutting sequence synchronizes individual transients from the original knife take. A replacement recording needs updated offsets. The exporter also accepts a finished 46-second mix directly and adds the two-second house card.

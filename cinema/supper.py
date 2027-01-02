@@ -9,6 +9,7 @@ def route(r):
  src=patch((ROOT/'game.js').read_text(),'\nrequestAnimationFrame(frame);','')
  # Replace one static door with a hinged door in the film set.
  src=patch(src,'for(const x of [-3.42,-2.53])','for(const x of [-2.53])')
+ src=patch(src,"'commercial gas range chassis',-2.97,.63,11.66,1.80,.84,.95","'commercial gas range chassis',-2.97,.63,12.045,1.80,.84,.18")
  r.fulfill(body=src+'\n'+(HERE/'supper.js').read_text(),content_type='text/javascript')
 with sync_playwright() as pw:
  b=pw.chromium.launch(executable_path=os.environ.get('CHROMIUM'),args=['--enable-unsafe-swiftshader'])
