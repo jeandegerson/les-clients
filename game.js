@@ -130,6 +130,9 @@ const artReady=Promise.all([
 mat('stone','#ffffff',plaster,[3,3]);mat('innerstone','#c8ad83',plaster,[3,3]);mat('trim','#c7aa7d');mat('road','#ffffff',pavers,[2.5,2.5]);mat('tile','#ffffff',tile,[2,2]);mat('paving','#ffffff',sidewalk,[5.2,4.7]);
 mat('wood','#bf9b83',woodgrain,[1,1]);mat('oak','#c7aa87',fineWood,[.7,.7]);mat('darkwood','#84513b',fineWood,[.7,.7]);
 mat('red','#ffffff',canvasAwning,[1.4,1.4]);mat('brick','#ffffff',brick,[1.9,1.2]);mat('brass','#d0a05a');mat('metal','#24272a');mat('cream','#efdfb9');mat('white','#e7dfcf');mat('window','#313d40');mat('glassblue','#526b71');mat('green','#435239');mat('leaf','#647b36');mat('leafdark','#344626');mat('leafsun','#728143');mat('roof','#ffffff',slate,[2.4,2.4]);mat('weave','#ffffff',wicker);mat('rattan','#bd8b43');mat('sign','#ffffff',sign);mat('bladeSign','#ffffff',hangingSign);mat('marble','#ffffff',marble);mat('coffee','#38251d');mat('pastry','#bf7b32');mat('pastrylight','#e2ad5c');mat('paper','#d6c9a7');mat('pink','#b55d55');mat('shadow','#615342');mat('carred','#842e28');mat('cargray','#727f7c');
+// A small baked diffuse bounce on the pale materials preserves warm stone and
+// porcelain beneath the overcast light without another lamp or a reflect pass.
+for(const [name,bounce,shine] of [['marble',[.052,.037,.019],[.073,.061,.045]],['white',[.034,.026,.014],[.105,.095,.076]]]){const m=mats[name];m.unfreeze();m.emissiveColor=new B.Color3(...bounce);m.specularColor=new B.Color3(...shine);m.specularPower=40;m.freeze()}
 mat('lampglow','#ffe3a0');mats.lampglow.unfreeze();mats.lampglow.emissiveColor=color('#96602b');mats.lampglow.freeze();
 mat('glassamber','#c29255');mats.glassamber.unfreeze();mats.glassamber.alpha=.13;mats.glassamber.specularColor=color('#a78a60');mats.glassamber.backFaceCulling=false;mats.glassamber.freeze();
 mats.weave.unfreeze();mats.weave.backFaceCulling=false;mats.weave.freeze();
@@ -890,6 +893,11 @@ function coffeeEffectsTick(dt){
   }
  }
 }
+function steadyCupCarry(a){
+ if(!a||a.hard||a.pulledBy||a.grip||a.use)return false;
+ const speed=Math.max(Math.hypot(a.wishX||0,a.wishZ||0),Math.hypot(a.vx||0,a.vz||0));
+ return speed<=1.65
+}
 function coffeeStep(f,dt){
  const l=f.liquid;if(!l||f.used||l.fill<=0)return;
  // A sip is consumption, not a spill; only the authoritative mouth-contact
@@ -902,7 +910,11 @@ function coffeeStep(f,dt){
  // Bounded, damped acceleration wave gives a little lean from being carried,
  // but the surface returns to true horizontal as the cup settles.
  const accel=velocity.subtract(l.v).scale(1/Math.max(dt,.001));l.v.copyFrom(velocity);
- const k=1-Math.exp(-dt*7),limit=f.owner&&people().some(a=>a.id===f.owner&&a.use==='drink'&&!a.hard&&!a.pulledBy&&Math.hypot(a.wishX||0,a.wishZ||0)<.15)?.28:4;
+ const owner=f.owner?people().find(a=>a.id===f.owner):null,ordinary=steadyCupCarry(owner);
+ // A steady wrist dampens short hand/torso solver jolts, not the actual
+ // gravity plane. Running, collisions, dropping and intentional pours retain
+ // full acceleration; no artificial spill immunity.
+ const k=1-Math.exp(-dt*7),limit=owner?.use==='drink'&&!owner.hard&&!owner.pulledBy&&Math.hypot(owner.wishX||0,owner.wishZ||0)<.15?.28:ordinary?1.35:4;
  l.slosh.x+=(Math.max(-limit,Math.min(limit,accel.x))-l.slosh.x)*k;l.slosh.z+=(Math.max(-limit,Math.min(limit,accel.z))-l.slosh.z)*k;
  const n=coffeeNormal(f);l.n.copyFrom(n);
  if(l.fill<=0||n.y>.9998)return;
@@ -1779,7 +1791,7 @@ function buildPerson(a){
  }
  listen(a.rb)
  a.intent={x:0,z:0,time:0,phase:0,low:0,blocked:0,attempts:0,effort:0};a.retry=0
- a.climb=null;a.nextStep=0;a.floor=levelFloor(a.root.position.x,a.root.position.z,a.root.position.y);a.feet=[{},{}];a.stride=0;a.walk=0;a.links=[]
+ a.climb=null;a.socialLook=null;a.nextStep=0;a.floor=levelFloor(a.root.position.x,a.root.position.z,a.root.position.y);a.feet=[{},{}];a.stride=0;a.walk=0;a.links=[]
  const torso={n:a.root,b:a.rb}
  function link(parent,part,shape,mass,angles,rotation){
   const pivot=part.position,n=new B.TransformNode('rag '+part.name,scene)
@@ -2208,7 +2220,49 @@ function stairMotion(a,dx,dz){
  }
  return {x:ux*pace,z:uz*pace}
 }
-function drive(a,dt){
+// Sight of a nearby companion, bounded to the existing physical neck joint.
+// A seated reader/sipper, a moving or unbalanced character and an NPC using
+// a service reach always keep priority over a social glance. No new network
+// fields: the existing articulated head quaternion is replicated as before.
+function glanceClear(a,b){
+ const dx=b.x-a.x,dz=b.z-a.z;
+ for(const wall of colliders){
+  if(Math.abs(wall.x-(a.x+b.x)/2)>Math.abs(dx)/2+wall.w/2||Math.abs(wall.z-(a.z+b.z)/2)>Math.abs(dz)/2+wall.d/2)continue;
+  let lo=.10,hi=.90;
+  for(const [o,d,c,w] of [[a.x,dx,wall.x,wall.w],[a.z,dz,wall.z,wall.d]]){
+   if(Math.abs(d)<1e-6){if(Math.abs(o-c)>w/2){lo=1;hi=0;break}}else{const x=(c-w/2-o)/d,y=(c+w/2-o)/d;lo=Math.max(lo,Math.min(x,y));hi=Math.min(hi,Math.max(x,y))}
+   if(hi<lo)break
+  }
+  if(hi>=lo)return false
+ }
+ return true
+}
+function socialGlance(a,company,dt,eligible){
+ const g=a.socialLook??={yaw:0,pitch:0,goalYaw:0,goalPitch:0,next:0,target:null};
+ if(!eligible){g.goalYaw=g.goalPitch=g.yaw=g.pitch=0;g.next=0;g.target=null;return g}
+ if(elapsed>=g.next){
+  g.next=elapsed+.14;
+  let best=null,score=Infinity,heading=0,distance=0;
+  const ay=a.links[0].n.position.y;
+  for(const b of company){
+   if(b===a||b.hard||b.streetMode||!b.links||!b.root.isEnabled())continue;
+   const dx=b.x-a.x,dz=b.z-a.z,d=Math.hypot(dx,dz);
+   if(d<.39||d>1.88||Math.abs(a.root.position.y-b.root.position.y)>.68)continue;
+   const turn=Math.atan2(Math.sin(Math.atan2(dx,dz)-a.yaw),Math.cos(Math.atan2(dx,dz)-a.yaw));
+   if(Math.abs(turn)>1.82)continue;
+   const s=d+.18*Math.abs(turn)-(b===g.target?.17:0);
+   if(s>=score||!glanceClear(a,b))continue;
+   best=b;score=s;heading=turn;distance=d
+  }
+  g.target=best;
+  g.goalYaw=best?clamp(heading,-.66,.66):0;
+  g.goalPitch=best?clamp(Math.atan2(ay-best.links[0].n.position.y,Math.max(.42,distance)),-.27,.29):0
+ }
+ const blend=1-Math.exp(-dt*7.5);
+ g.yaw+=(g.goalYaw-g.yaw)*blend;g.pitch+=(g.goalPitch-g.pitch)*blend;
+ return g
+}
+function drive(a,dt,company=people()){
  if(!a.rb)buildPerson(a)
  const b=a.rb,q=a.root.rotationQuaternion,p=a.root.position,v=b.getLinearVelocity()
  const up=V(0,1,0).applyRotationQuaternion(q),hip=p.add(up.scale(.88))
@@ -2362,6 +2416,7 @@ function drive(a,dt){
    if(force.lengthSquared()>60*60)force.normalize().scaleInPlace(60);
    const impulse=force.scale(dt);fore.b.applyImpulse(impulse,hand);b.applyImpulse(impulse.scale(-1),a.links[5].n.position);
   }
+  const glance=socialGlance(a,company,dt,!a.hard&&!step&&!a.grip&&!a.pulledBy&&!a.use&&!a.serviceReach&&!signal&&!shock&&!moving&&(!c||a.settled)&&a.mind?.mode!=='inspect'&&Math.hypot(v.x,v.z)<.30);
   for(let i=0;i<a.links.length;i++){
    const l=a.links[i],right=i>4,side=right?1:-1
    const phase=-Math.cos(a.walk+.55)*side*swing*(a.grip?(dx*Math.sin(yaw)+dz*Math.cos(yaw))/Math.max(.1,pace):1),raise=Math.max(0,-Math.sin(a.walk)*side)*swing
@@ -2414,6 +2469,7 @@ function drive(a,dt){
    if(aim){x=aim[0];z=aim[1]}
    if(!step&&moving&&(i===4||i===8))stepLeg(a,l,i===4?0:1,hip,yaw,dx,dz,dt)
    let facing=yaw
+   if(i===0){facing+=glance.yaw;x+=glance.pitch}
    if(i===0&&a.mind?.mode==='inspect'&&a.mind.look){
     const look=a.mind.look,delta=Math.atan2(look.x-a.x,look.z-a.z)-yaw
     facing+=clamp(Math.atan2(Math.sin(delta),Math.cos(delta)),-.73,.73)
@@ -2603,7 +2659,8 @@ function gripTransform(f,a,physical=true){
  }else if(f.kind==='coffee'){
   const e=a.root.rotationQuaternion?.toEulerAngles()||V(),drinking=a.use==='drink';
   const pour=clamp(((a.usePose||0)-.58)/.42,0,1);
-  rot=Q.RotationYawPitchRoll(yaw,a.use==='pour'?1.93*pour:drinking?sipTilt(a):clamp(e.x*.48,-.18,.18),clamp(e.z*.48,-.18,.18));grip=CUP_GRIP
+  const steady=steadyCupCarry(a),factor=steady?.25:.48,limit=steady?.105:.18;
+  rot=Q.RotationYawPitchRoll(yaw,a.use==='pour'?1.93*pour:drinking?sipTilt(a):clamp(e.x*factor,-limit,limit),clamp(e.z*factor,-limit,limit));grip=CUP_GRIP
  }else if(f.kind==='croissant'){
   rot=pastryRotation(yaw,a.use==='eat'?a.usePose||0:0);grip=pastryGrip()
  }else if(f.kind==='paper'){
@@ -2893,7 +2950,7 @@ function simulate(dt){
  clientStreetStep(dt);
  const actors=people();
  stepKitchenDoor(actors,dt);wakeSeatedFurniture(actors);
- for(const a of actors)drive(a,dt)
+ for(const a of actors)drive(a,dt,actors)
  for(const a of actors){if(a.grip)pull(a,dt);if(a.furnitureTask)furnitureAssist(a,dt)}
  for(const p of props)if(p.flight)driftPaper(p,dt);
  for(const p of props)if(p.rb&&fragile(p)&&!p.owner)p.dropSpeed=-p.rb.getLinearVelocity().y
@@ -4732,7 +4789,7 @@ function buildWeather(){
  // One short-range, shadowless warm lamp replaces the lost sunlight during
  // the storm. Off entirely in dry weather. No post-processing added.
  const light=new B.PointLight('warm salon pendant',V(-3,2.43,2.35),scene);
- light.diffuse=new B.Color3(1,.72,.43);light.specular=new B.Color3(.15,.095,.05);light.range=5.2;light.intensity=0;light.setEnabled(false);weatherVisual.light=light;
+ light.diffuse=new B.Color3(1,.78,.56);light.specular=new B.Color3(.15,.11,.075);light.range=5.2;light.intensity=0;light.setEnabled(false);weatherVisual.light=light;
  mats.road.unfreeze();mats.paving.unfreeze();
 }
 function updateWeather(clock,now,menu=false){
@@ -4743,13 +4800,13 @@ function updateWeather(clock,now,menu=false){
   scene.clearColor.set(.12+.23*c,.55-.12*c,.87-.36*c,1);
   scene.fogColor.set(.63-.22*c,.72-.23*c,.77-.20*c);
   scene.fogStart=32-20*c;scene.fogEnd=91-47*c;
-  sky.intensity=.86-.33*c;sky.diffuse.set(.91-.20*c,.94-.14*c,1-.08*c);sky.groundColor.set(.43-.12*c,.30+.045*c,.22+.15*c);
+  sky.intensity=.86-.27*c;sky.diffuse.set(.91-.16*c,.94-.12*c,1-.08*c);sky.groundColor.set(.43-.12*c,.30+.045*c,.22+.15*c);
   sun.intensity=.91-.74*c;sun.diffuse.set(1-.27*c,.83-.04*c,.63+.25*c);
   mats.road.diffuseColor.set(1-.32*u,1-.26*u,1-.22*u);
   mats.paving.diffuseColor.set(1-.24*u,1-.21*u,1-.17*u);
   mats.road.specularColor.set(.035+.14*u,.035+.15*u,.035+.16*u);
   mats.paving.specularColor.set(.035+.08*u,.035+.085*u,.035+.09*u);
-  weatherVisual.light.intensity=(mobileLight?1.05:1.48)*c;weatherVisual.light.setEnabled(c>.03);
+  weatherVisual.light.intensity=(mobileLight?1.17:1.61)*c;weatherVisual.light.setEnabled(c>.03);
   weatherVisual.pools.setEnabled(u>.025);weatherVisual.pools.material.alpha=.68*u;
   weatherVisual.rain.setEnabled(w.rain>.025);weatherVisual.rain.material.alpha=.61*w.rain;
   weatherVisual.level=w;weatherVisual.lastLight=now;

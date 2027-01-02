@@ -194,6 +194,13 @@ Babylon build if needed, and `--score /tmp/rain-score.wav` for the final cut.
 Weather unit check: `node tests/weather.cjs`. Live shared-clock smoke:
 `npm run test:weather-match` creates a uniquely named isolated test room.
 
+### v0.34 · Attention at the table
+
+- Nearby idle patrons now turn the existing physical neck joint towards an actual nearby person, with a smoothly damped yaw and pitch. Looking is limited by distance, forward cone, same level, solid walls and existing actions. Walking, reading, eating, sipping, pouring, recovery and waiter gestures take precedence. No extra network state, collision body or animation mesh.
+- A normally held cup is kept more level by the wrist and short acceleration jolts are damped in ordinary carrying. Running, deliberate pouring, tilting, falling and dropping keep their previous physical behavior and conserve liquid; the drink still consumes the same volume. Saucer and handle identities stay unchanged.
+- Warm reflected colour on marble and porcelain plus a slightly softer existing storm lamp and sky light improve faces and pale surfaces without adding lights, texture files or rendering passes. Dry daylight, mobile framebuffer/FPS budgets, and weather synchronization are unchanged.
+- The matched offline dialogue film confirms a real .26 sip and a freely falling spill; English speech remains an editorial film layer, not a new gameplay or networking feature. The same normal carry route retained .785 cup units instead of .708 before the sip. Both avatars glance towards each other rather than past one another.
+
 ### v0.33 · A small encounter in the rain
 
 The salon's rainy-weather lamp is warmer and brighter, with textured dark
