@@ -1,19 +1,20 @@
 // Loaded only in the offline renderer, after game.js. No network or saved state.
 window.studio = (() => {
-  let time = 0, plan, events = [], last, log = [];
+  let time = 0, plan, events = [], last, log = [], filmActor=null;
   const objects = Object.fromEntries([
     ...chairs.map((c,i)=>['chair'+i,c]), ...tables.map((c,i)=>['table'+i,c]),
-    ...props.map(p=>[p.id,p]), ['waiter',npcs.find(n=>n.waiter)],['customer',npcs[0]]
+    ...props.map(p=>[p.id,p]), ...pigeons.map((p,i)=>['pigeon'+i,p]), ['waiter',npcs.find(n=>n.waiter)],['customer',npcs[0]]
   ]);
   function point(name) {
-    const subject = name === 'actor' ? local : objects[name];
+    const subject = name === 'actor' ? (filmActor||local) : objects[name];
     if (!subject) throw Error('No subject '+name);
     return subject.root.position;
   }
   function observe() {
-    return {time, position:point('actor').asArray(), seated:chairs.indexOf(local.seat),
-      holding:local.hold || !!local.grip, doing:local.use, fallen:!!local.hard,
-      offer:orderMask(local), reachable:eligibleNearby().map(({f})=>Object.keys(objects).find(k=>objects[k]===f)).filter(Boolean),
+    const a=filmActor||local;
+    return {time, position:point('actor').asArray(), seated:chairs.indexOf(a.seat),
+      holding:a.hold || !!a.grip, doing:a.use, fallen:!!a.hard,
+      offer:orderMask(local), settled:a.settled, service:service?.phase, yaw:a.yaw, bird:pigeons.map(b=>({p:b.root.position.asArray(),mode:b.mode})), food:props.filter(p=>['coffee','croissant'].includes(p.kind)).map(p=>({id:p.id,owner:p.owner,delivered:p.delivered,used:p.used,bites:p.bites,fill:p.liquid?.fill,drunk:p.liquid?.drunk,p:p.root.position.asArray()})), reachable:eligibleNearby().map(({f})=>Object.keys(objects).find(k=>objects[k]===f)).filter(Boolean),
       positions:Object.fromEntries(Object.entries(objects).map(([k,f])=>[k,f.root.position.asArray()]))};
   }
   function perform(cue) {
@@ -32,14 +33,35 @@ window.studio = (() => {
     if(op==='wait'||last===start)return;
     if(op==='sit'&&!canSit(local,subject))return;
     if(op==='grab'&&!eligibleNearby().some(({f})=>f===subject))return;
+    if(op==='orderBoth'&&orderMask(local)!==3)return;
     if(op==='orderCoffee'&&!(orderMask(local)&1))return;
     if(op==='callWaiter'&&waiterVisitState(local)!=='visited')return;
     if(local.hard||local.busy)return;
-    if(!['grab','sit','stand','drop','drink','pour','read','eat','orderCoffee','callWaiter','sweep','stopRead'].includes(op))
+    if(!['grab','sit','stand','drop','drink','pour','read','eat','orderCoffee','orderBoth','callWaiter','sweep','stopRead'].includes(op))
       throw Error('Unknown action '+op);
     request(op,subject);
     last=start;
     log.push({time,op,target});
+  }
+  function directCustomer(a,cue){
+    a.wishX=a.wishZ=0;
+    if(!cue)return;
+    const [start,op,target,speed=.62]=cue, f=objects[target], m=customerState(a);
+    if(op==='natural'){calmCustomer(a,a.mind);return}
+    if(op==='place'){const item=heldProp(a);if(item&&!a.use){m.placing=item;calmCustomer(a,a.mind)}return}
+    a.serviceReach=null;
+    if(op==='walk'){
+      const [x,z]=Array.isArray(target)?target:[point(target).x,point(target).z];
+      if(a.seat)stand(a);
+      serviceWalk(a,x,z,speed,.14);
+      return
+    }
+    if(op==='face'){const [x,z]=target;if(!a.seat)a.yaw=Math.atan2(x-a.x,z-a.z);return}
+    if(op==='wait'||last===start||a.hard||a.busy)return;
+    if(op==='sit'&&!canSit(a,f))return;
+    if(op==='grab'&&(!f||a.hold||f.owner||f.used||dist(a.x,a.z,f.root.position)>1.5))return;
+    if(op==='drink'&&(!heldProp(a)||a.use))return;
+    act(a,op,f);last=start;log.push({time,op,target})
   }
   function frameShot(shot,end){
     const t=(time-shot.at)/(end-shot.at), ease=t*t*(3-2*t);
@@ -63,6 +85,11 @@ window.studio = (() => {
       [spawn[0],spawn[plan.spawn]]=[spawn[plan.spawn],spawn[0]];
     }
     begin();
+    if(plan.directCustomer){
+      filmActor=npcs.find(a=>!a.waiter);
+      const originalThink=think;
+      think=(a,i)=>a===filmActor?directCustomer(a,plan.actions.findLast(c=>c[0]<=time)):originalThink(a,i)
+    }
     engine.setHardwareScalingLevel(1);
     engine.setSize(width,height);
     await scene.whenReadyAsync();
@@ -127,7 +154,7 @@ window.studio = (() => {
     const motion=subject.paperMotion;
     const age=elapsed-(local.biteAt??-100);
     const customer=npcs.find(n=>!n.waiter);
-    evidence.push({time,weatherRain:weatherVisual.level?.rain||0,customerDrinking:customer.use==='drink'&&subject.owner===customer.id,customerSip:!!subject.drinking,customerDrunk:subject.liquid?.drunk||0,customerSeated:!!customer.seat&&!customer.hard,fill:subject.liquid?.fill,spillCry:people().some(a=>a.splashMemory?.source===subject.id&&a.splashMemory?.cried),
+    evidence.push({time,actorSeated:!!(filmActor||local).settled,actorHoldingBread:objects.bread0.owner===(filmActor||local).id,actorOutside:(filmActor||local).z<-.75,actorReturned:(filmActor||local).settled&&(filmActor||local).z>0,feeding:pigeons.some(b=>b.mode==='feed'&&b.foodTarget===objects.bread0),birdBites:objects.bread0.bites||0,birdFed:!!objects.bread0.used,birdFlight:pigeons.some(b=>b.mode==='flutter'&&b.root.position.y>.23),weatherRain:weatherVisual.level?.rain||0,customerDrinking:customer.use==='drink'&&subject.owner===customer.id,customerSip:!!subject.drinking,customerDrunk:subject.liquid?.drunk||0,customerSeated:!!customer.seat&&!customer.hard,fill:subject.liquid?.fill,spillCry:people().some(a=>a.splashMemory?.source===subject.id&&a.splashMemory?.cried),
       held:subject.owner===local.id,reading:local.use==='read',
       jaw:local.jaw?.rotation.x||0,chew:age>.18&&age<1.17?local.jaw?.rotation.x||0:0,
       bites:subject.bites||0,consumed:!!subject.used,
@@ -139,7 +166,7 @@ window.studio = (() => {
     time=index/30;
     if(plan.autoCamera)cut();
     const cue=plan.actor==="indecisive"?improvise():plan.actions.findLast(c=>c[0]<=time);
-    perform(cue);
+    if(!filmActor)perform(cue);
     update(1/30,1500+index*1000/30);
     clearSelection();
     const i=plan.shots.findLastIndex(s=>s.at<=time);

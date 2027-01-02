@@ -149,6 +149,26 @@ def verify(plan,report):
     if failures:
         raise RuntimeError("Gameplay rehearsal failed. Review the action or develop the missing capability before filming: "+', '.join(failures))
 
+def editorial_cut(report, frames):
+    """Trim only after verifying the continuous simulation; remap sound cues."""
+    plan=report['plan']
+    edits=plan.get('edit')
+    if not edits:
+        return report,frames
+    target=frames/'edited';target.mkdir()
+    at=0;previous=0;events=[]
+    for begin,end in edits:
+        lo,hi=round(begin*30),round(end*30)
+        if lo<previous or lo>=hi or hi>plan['duration']*30 or abs(lo/30-begin)>1e-8 or abs(hi/30-end)>1e-8:
+            raise ValueError('Edit intervals must be ordered, disjoint frame boundaries.')
+        events.extend([[(t-begin)+at/30,k,g,p,r] for t,k,g,p,r in report['events'] if begin<=t<end])
+        for n in range(lo,hi):
+            os.link(frames/f'{n:05d}.jpg',target/f'{at:05d}.jpg')
+            at+=1
+        previous=hi
+    if at%30:raise ValueError('Choose an integral final scene duration.')
+    return dict(report,raw_plan=plan,edit=edits,plan=dict(plan,duration=at//30),events=events),target
+
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('scene',type=Path,nargs='?',default=HERE/'chair.json')
@@ -174,6 +194,7 @@ def main():
             if args.rehearse:return
         report=capture(plan,args.width,frames,1,seed)
         verify(plan,report)
+        report,frames=editorial_cut(report,frames)
         export(report,frames,args.out,score=args.score)
 
 if __name__=='__main__':

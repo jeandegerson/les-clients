@@ -193,3 +193,16 @@ Babylon build if needed, and `--score /tmp/rain-score.wav` for the final cut.
 
 Weather unit check: `node tests/weather.cjs`. Live shared-clock smoke:
 `npm run test:weather-match` creates a uniquely named isolated test room.
+
+### v0.33 · A small encounter in the rain
+
+The salon's rainy-weather lamp is warmer and brighter, with textured dark
+timber using the existing fine-wood atlas. Lighting, mesh and texture counts
+remain unchanged. Pigeons now sometimes take a short spontaneous flight
+after consuming a croissant, using the existing bounded ground route, wing
+animation and multiplayer frame; this introduces no new physics bodies,
+persistent records or network messages. The offline cinematic recipe
+`cinema/rain-pigeon.json` records a single continuous physical rehearsal:
+the regular drinks, sets down his cup, carries an existing pastry outside,
+the pigeon eats it, and the regular returns to the same cup. A brief edit
+skips uneventful travel; nothing in the simulation is teleported.

@@ -128,7 +128,7 @@ const artReady=Promise.all([
  photograph(plaster,'limestone'),photograph(pavers,'cobbles'),photograph(sidewalk,'pavement'),photograph(woodgrain,'mahogany'),photograph(fineWood,'wood')
 ]);
 mat('stone','#ffffff',plaster,[3,3]);mat('innerstone','#c8ad83',plaster,[3,3]);mat('trim','#c7aa7d');mat('road','#ffffff',pavers,[2.5,2.5]);mat('tile','#ffffff',tile,[2,2]);mat('paving','#ffffff',sidewalk,[5.2,4.7]);
-mat('wood','#bf9b83',woodgrain,[1,1]);mat('oak','#c7aa87',fineWood,[.7,.7]);mat('darkwood','#552b22');
+mat('wood','#bf9b83',woodgrain,[1,1]);mat('oak','#c7aa87',fineWood,[.7,.7]);mat('darkwood','#84513b',fineWood,[.7,.7]);
 mat('red','#ffffff',canvasAwning,[1.4,1.4]);mat('brick','#ffffff',brick,[1.9,1.2]);mat('brass','#d0a05a');mat('metal','#24272a');mat('cream','#efdfb9');mat('white','#e7dfcf');mat('window','#313d40');mat('glassblue','#526b71');mat('green','#435239');mat('leaf','#647b36');mat('leafdark','#344626');mat('leafsun','#728143');mat('roof','#ffffff',slate,[2.4,2.4]);mat('weave','#ffffff',wicker);mat('rattan','#bd8b43');mat('sign','#ffffff',sign);mat('bladeSign','#ffffff',hangingSign);mat('marble','#ffffff',marble);mat('coffee','#38251d');mat('pastry','#bf7b32');mat('pastrylight','#e2ad5c');mat('paper','#d6c9a7');mat('pink','#b55d55');mat('shadow','#615342');mat('carred','#842e28');mat('cargray','#727f7c');
 mat('lampglow','#ffe3a0');mats.lampglow.unfreeze();mats.lampglow.emissiveColor=color('#96602b');mats.lampglow.freeze();
 mat('glassamber','#c29255');mats.glassamber.unfreeze();mats.glassamber.alpha=.13;mats.glassamber.specularColor=color('#a78a60');mats.glassamber.backFaceCulling=false;mats.glassamber.freeze();
@@ -4584,7 +4584,7 @@ function receiveBirdFrame(rows,first=false){
  }
 }
 function resetPigeonNetwork(promoted=false){
- hasBirdFrame=false;for(const b of pigeons){b.net=null;b.foodTarget=null;b.feedTimer=0;if(promoted){b.mode='idle';b.root.position.y=.07;b.time=.8}}
+ hasBirdFrame=false;for(const b of pigeons){b.net=null;b.foodTarget=null;b.feedTimer=0;b.afterMealFlight=0;if(promoted){b.mode='idle';b.root.position.y=.07;b.time=.8}}
 }
 function birdFood(f){
  if(!f||f.kind!=='croissant'||f.used||f.owner||!f.rb||(f.bites||0)>=3)return false;
@@ -4598,7 +4598,7 @@ function nearestBirdFood(b){
 function pigeonBite(b,f){
  if(!ownerSim||!authority()||!birdFood(f))return;
  croissantBites(f,(f.bites||0)+1);
- if(f.bites>=3){releaseBody(f);f.used=true;f.replaceAt=0;f.delivered=null;f.root.setEnabled(false);b.foodTarget=null;b.mode='idle';b.time=.65}
+ if(f.bites>=3){releaseBody(f);f.used=true;f.replaceAt=0;f.delivered=null;f.root.setEnabled(false);b.foodTarget=null;b.mode='idle';b.time=.65;b.afterMealFlight=streetClock+11.5+(birdRandom()*.9)}
 }
 function poseBird(b,dt){
  const p=b.root.position;b.root.rotation.y=b.yaw;
@@ -4632,6 +4632,14 @@ function tickPigeons(dt){
      b.mode='flutter';b.foodTarget=null;b.feedTimer=0;b.time=1.22;b.turn=route[0];b.fromX=p.x;b.fromZ=p.z;b.toX=route[1];b.toZ=route[2];b.speed=0
     }else{b.mode='idle';b.speed=0;b.foodTarget=null;b.time=.6}
    }
+  }
+  // A satisfied bird may relocate on its own after a quiet pause instead
+  // of needing to be frightened into every short flight. Same bounded route,
+  // wing pose and replicated flight state as a normal startled flutter.
+  if(!threat&&b.mode!=='flutter'&&b.afterMealFlight&&streetClock>=b.afterMealFlight){
+   const route=birdRoute(b,Math.PI,1.65);
+   if(route){b.afterMealFlight=0;b.mode='flutter';b.foodTarget=null;b.feedTimer=0;b.time=1.22;b.turn=route[0];b.fromX=p.x;b.fromZ=p.z;b.toX=route[1];b.toZ=route[2];b.speed=0}
+   else b.afterMealFlight=streetClock+2;
   }
   if(!threat&&b.mode!=='flutter'){
    if(!birdFood(b.foodTarget))b.foodTarget=null;
@@ -4724,7 +4732,7 @@ function buildWeather(){
  // One short-range, shadowless warm lamp replaces the lost sunlight during
  // the storm. Off entirely in dry weather. No post-processing added.
  const light=new B.PointLight('warm salon pendant',V(-3,2.43,2.35),scene);
- light.diffuse=new B.Color3(1,.63,.33);light.specular=new B.Color3(.12,.075,.04);light.range=5.2;light.intensity=0;light.setEnabled(false);weatherVisual.light=light;
+ light.diffuse=new B.Color3(1,.72,.43);light.specular=new B.Color3(.15,.095,.05);light.range=5.2;light.intensity=0;light.setEnabled(false);weatherVisual.light=light;
  mats.road.unfreeze();mats.paving.unfreeze();
 }
 function updateWeather(clock,now,menu=false){
@@ -4741,7 +4749,7 @@ function updateWeather(clock,now,menu=false){
   mats.paving.diffuseColor.set(1-.24*u,1-.21*u,1-.17*u);
   mats.road.specularColor.set(.035+.14*u,.035+.15*u,.035+.16*u);
   mats.paving.specularColor.set(.035+.08*u,.035+.085*u,.035+.09*u);
-  weatherVisual.light.intensity=(mobileLight?.65:.92)*c;weatherVisual.light.setEnabled(c>.03);
+  weatherVisual.light.intensity=(mobileLight?1.05:1.48)*c;weatherVisual.light.setEnabled(c>.03);
   weatherVisual.pools.setEnabled(u>.025);weatherVisual.pools.material.alpha=.68*u;
   weatherVisual.rain.setEnabled(w.rain>.025);weatherVisual.rain.material.alpha=.61*w.rain;
   weatherVisual.level=w;weatherVisual.lastLight=now;

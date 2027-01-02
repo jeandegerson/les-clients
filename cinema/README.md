@@ -66,3 +66,19 @@ the locked development version.
 The local instrument is TimGM6mb, by Tim Brechbill (2004) and David Bolton
 (2010), distributed by Debian under GPL-2. The score contains newly composed
 notes, and no soundfont binary or commercial recording is redistributed.
+
+### The hour of rain — with a pigeon
+
+The regular can be directed using `directCustomer` in an offline-only
+recipe. The director calls the ordinary movement, seating, reaching and
+item-interaction routines; neither actors nor props are teleported. Rain,
+feeding, consumption, flight and both coffee sips are checked against live
+simulation evidence before the render is accepted. The optional `edit`
+field gives ordered, non-overlapping source-time intervals in seconds; it
+cuts picture and audio after rehearsal, preserving the original evidence.
+
+```sh
+python cinema/rain_score.py
+ffmpeg -y -i /tmp/rain-score.wav -af 'atempo=0.62222222,apad,atrim=duration=45,afade=t=out:st=43.8:d=1.2' /tmp/rain-score-45.wav
+python cinema/render.py cinema/rain-pigeon.json --width 540 --score /tmp/rain-score-45.wav --out films/the-hour-of-rain-with-a-pigeon.mp4
+```

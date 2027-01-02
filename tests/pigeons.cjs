@@ -22,5 +22,13 @@ const assert=require('node:assert/strict'),game=require('./harness.cjs');
  assert(r('b.root.position.y===.07&&b.mode!=="flutter"'));
  assert(r('birdClear(b.root.position.x,b.root.position.z,b)'));
  assert(r('!pieces.some(a=>a.root.name.startsWith("pigeon"))'));
+ // Once fed, a bird can also relocate unprompted, with the same network
+ // mode and bounds; no new physics body or message.
+ r('b.root.position.set(0,.07,-3.8);b.mode="idle";b.time=10;b.afterMealFlight=streetClock+.01;streetClock+=.02;tickPigeons(1/30)');
+ assert.equal(r('b.mode'),'flutter');
+ assert.equal(r('b.afterMealFlight'),0);
+ r('for(let i=0;i<40;i++)tickPigeons(1/30)');
+ assert(r('b.root.position.y===.07&&birdClear(b.root.position.x,b.root.position.z,b)'));
+
  console.log('PASS three six-mesh cosmetic birds, bounded local sidewalk walking, pecking, nearby-human flutter and landing');
 })().catch(e=>{console.error(e);process.exit(1)});
