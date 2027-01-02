@@ -96,3 +96,17 @@ python cinema/supper_export.py frames mix.wav supper.mp4
 ```
 
 The mix uses NumPy, SciPy, the included game effects and ten external stereo 48 kHz PCM16 WAV stems. Keep the original recordings with the production assets. The music and recordings are separate from the repository. Supply waltz.wav (46 seconds), rain.wav (16), wings.wav (3), kitchen.wav (8), chop.wav (4), street.wav (38), ignite.wav (2.5), hiss.wav (1.6), folding.wav (4.4) and hinge.wav (3). The cutting sequence synchronizes individual transients from the original knife take. A replacement recording needs updated offsets. The exporter also accepts a finished 46-second mix directly and adds the two-second house card.
+
+## Alternate glitch cut
+
+The 34-second variant uses the same base shoot and a separate directory of staged pickups. The animation overrides and the editing effect are confined to the offline production. No multiplayer session is involved.
+
+After generating the standard frames above, run these commands from the repository root. In addition to the regular stems, supply jaunty.wav (21 seconds, the fast café piano cue) and coo.wav (3 seconds, solo pigeon). Both are stereo 48 kHz PCM16.
+
+```sh
+MALFUNCTION=1 python cinema/supper.py pickups 576 1
+python cinema/supper_mix.py stems alternate.wav --malfunction
+python cinema/supper_export.py frames alternate.wav alternate.mp4 --malfunction pickups
+```
+
+The edit uses original frame numbers. Full-resolution pickup runs only render the altered frames used in the cut. A stride above one rehearses the whole alternate sequence. The export builds the edited frame order with temporary symlinks and leaves the original frames intact.

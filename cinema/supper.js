@@ -181,6 +181,7 @@ window.supper=async()=>{
   }
  }
  const smile=expression(man),react=expression(guest);
+ const variant=window.malfunction?.({man,guest,ash,cig,cam,bundle,pan,table,veg,turn,u,at});
  await Promise.race([scene.whenReadyAsync(),new Promise((_,reject)=>setTimeout(()=>reject(Error('Film assets did not load')),30000))]);
  window.take=time=>{
   t=time;
@@ -407,6 +408,7 @@ window.supper=async()=>{
   else if(t<39.58)cam(V(2.98,1.68,-3.55+.084*u(38.8,39.58)),V(3.03,1.092,-2.69),.946);
   else if(t<42)cam(V(2.801+.108*u(39.58,42),1.409,-3.144),V(3.655,1.265,-2.75),.826);
   else cam(V(2.988,1.64,-5.44-.301*u(42,44)),V(2.979,1.267,-2.76),1.34);
+  if(variant)variant(t);
   updateWeather(clock,2000+t*1000);sky.intensity=.84+.013*u(30,33);sun.intensity=.31+.18*u(30,33);
   weatherVisual.rain.material.alpha=.42*weatherAt(clock).rain;
   tickStreetWalkers(clock);scene.render(false);

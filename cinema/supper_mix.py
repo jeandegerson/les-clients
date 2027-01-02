@@ -10,7 +10,7 @@ sr=48000
 mix=np.zeros((46*sr,2))
 @lru_cache(None)
 def load(name):
-    if name in ('rain','chop','kitchen','wings','waltz','street','ignite','hiss','folding','hinge'):
+    if name in ('rain','chop','kitchen','wings','waltz','street','jaunty','coo','ignite','hiss','folding','hinge'):
         rate,y=wavfile.read(folder/(name+'.wav'))
         assert rate==sr and y.shape[1]==2
         return y.astype(float)/32768
@@ -22,7 +22,8 @@ def add(t,key,gain,offset=0,dur=60,pan=0,rate=1,fade=.012,attack=.003):
     idx=round(sr*t);y=y[:len(mix)-idx];n=len(y)
     env=np.minimum(1,np.minimum(np.arange(n)/(attack*sr),np.arange(n)[::-1]/(fade*sr)))
     mix[idx:idx+n]+=gain*y*env[:,None]*np.sqrt([1-pan,1+pan])
-add(0,'waltz',.91,fade=.56)
+variant='--malfunction' in sys.argv
+if not variant:add(0,'waltz',.91,fade=.56)
 # Keep the room distinct on the inside of the kitchen door.
 add(.343,'ignite',1.29,0,.935,pan=.14)
 add(1.452,'ignite',.39,1.61,.76,pan=.14)
@@ -66,4 +67,7 @@ room=mix[round(20.45*sr):29*sr].copy()
 for delay,level in [(.032,.094),(.06,.059),(.137,.034)]:
     i=round((20.45+delay)*sr)
     mix[i:i+len(room)]+=room[:,::-1]*level
+if variant:
+    from malfunction_mix import alternate
+    mix=alternate(mix,add,sr,resample_poly,np)
 wavfile.write(sys.argv[2],sr,(np.tanh(mix*1.76)*31700).astype(np.int16))
